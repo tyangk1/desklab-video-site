@@ -141,7 +141,7 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
     form.hidden = !enabled;
     fields.disabled = !enabled || publishing.has(current.id);
     const message = messages.get(current.id);
-    const post = current.posts.find(post => post.processing_status);
+    const post = current.posts.find(post => post.platform === 'facebook' && post.processing_status);
     const saved = post?.status === 'scheduled' ? `Hẹn giờ ${time(post.scheduled_at)}. ` : '';
     setState('publish-status', message?.text ?? (post ? saved + processingLabels[post.processing_status] : ''),
       message?.error ?? post?.processing_status === 'error');
@@ -230,8 +230,8 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
       version.value = preferred === 'sfx' && video.sfx ? 'sfx' : 'silent';
       description.value = [caption, `Luyện thử miễn phí: ${video.links.facebook}`].filter(Boolean).join('\n\n');
       renderPublish();
-      const post = video.posts.find(post => ['processing', 'ready'].includes(post.processing_status) ||
-        (post.status === 'scheduled' && Date.parse(post.scheduled_at) <= Date.now() && post.processing_status !== 'error'));
+      const post = video.posts.find(post => post.platform === 'facebook' && (['processing', 'ready'].includes(post.processing_status) ||
+        (post.status === 'scheduled' && Date.parse(post.scheduled_at) <= Date.now() && post.processing_status !== 'error')));
       if (post && data?.connected) void poll(video, post);
     },
     close() { current = null; },

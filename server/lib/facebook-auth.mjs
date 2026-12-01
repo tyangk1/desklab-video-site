@@ -21,8 +21,8 @@ export function tokenVault(secret) {
   };
 }
 
-export function oauthState(secret, now = Date.now) {
-  const key = derive(secret, 'dlv-facebook-state');
+export function oauthState(secret, now = Date.now, provider = 'facebook') {
+  const key = derive(secret, `dlv-${provider}-state`);
   const outstanding = new Map();
   const sign = (session, value) => createHmac('sha256', key).update(session).update('.').update(value).digest('base64url');
   return {

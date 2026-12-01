@@ -134,9 +134,27 @@
         <div id="facebook-reels"></div>
       </section>
     </article>
-    <article class="panel">
+    <article class="panel" id="tiktok-card">
       <h2>TikTok</h2><p class="pill" data-connection="tiktok">Đang kiểm tra…</p>
-      <p>Tạo ứng dụng trong TikTok for Developers, thêm Login Kit và Content Posting API. Thêm URL chuyển hướng <code id="tiktok-callback"></code>, xác minh tiền tố URL <code id="tiktok-prefix"></code>, đặt <code>TIKTOK_CLIENT_KEY</code> và <code>TIKTOK_CLIENT_SECRET</code> trong Coolify, rồi gửi ứng dụng để xét duyệt.</p>
+      <p id="tiktok-setup">Tạo tài khoản và ứng dụng trong <a href="https://developers.tiktok.com/">TikTok for Developers</a>. Thêm Login Kit và Content Posting API (Upload to TikTok), yêu cầu <code>user.info.basic</code>, <code>video.list</code> và <code>video.upload</code>. Đăng ký URL chuyển hướng <code id="tiktok-callback"></code>. Khai báo trang web tại <code id="tiktok-website"></code> cùng <a href="/privacy">quyền riêng tư</a> và <a href="/terms">điều khoản sử dụng</a>. Đặt <code>TIKTOK_CLIENT_KEY</code> và <code>TIKTOK_CLIENT_SECRET</code> trong Coolify, rồi gửi ứng dụng để xét duyệt.</p>
+      <p>Xác minh tiền tố <code id="tiktok-prefix"></code> trong Verify domains. Nếu dùng tệp xác minh, đặt tên và nội dung TikTok cung cấp vào <code>TIKTOK_VERIFY_FILE_NAME</code> và <code>TIKTOK_VERIFY_FILE_CONTENT</code>.</p>
+      <p>Sandbox chỉ dùng cho tài khoản thử nghiệm và giới hạn nội dung qua API ở chế độ riêng tư. Quyền đăng công khai qua API cần TikTok kiểm duyệt.</p>
+      <label class="check" id="tiktok-verification" hidden><input type="checkbox" id="tiktok-verified"> Đã xác minh tiền tố URL trong TikTok</label>
+      <dl class="connection-details" id="tiktok-details" hidden>
+        <dt>Tài khoản</dt><dd id="tiktok-account"></dd>
+        <dt>Lần đồng bộ gần nhất</dt><dd id="tiktok-time"></dd>
+        <dt id="tiktok-count-label" hidden>Số liệu tài khoản</dt><dd id="tiktok-counts" hidden></dd>
+      </dl>
+      <p class="save-state" id="tiktok-state" role="status"></p>
+      <div class="row">
+        <a class="btn primary" id="tiktok-connect" href="/api/connect/tiktok/start" hidden>Kết nối TikTok</a>
+        <button class="btn primary" id="tiktok-sync" type="button" hidden>Đồng bộ ngay</button>
+        <button class="btn" id="tiktok-disconnect" type="button" hidden>Ngắt kết nối</button>
+      </div>
+      <section id="tiktok-unmatched" hidden>
+        <h3>Video TikTok chưa ghép</h3>
+        <div id="tiktok-matches"></div>
+      </section>
     </article>
   </section>
   </main>
@@ -194,6 +212,21 @@
             <button class="btn primary" type="submit">Đăng ngay</button>
           </fieldset>
         </form>
+      </section>
+      <section class="panel publish-panel">
+        <h3>Gửi vào nháp TikTok</h3>
+        <p class="note">Video vào mục Hộp thư/nháp trong app TikTok; anh mở app, chọn nhạc rồi đăng. Sau khi đăng, dán link bài vào đây để ghép thống kê.</p>
+        <p class="save-state" id="tiktok-draft-reason"></p>
+        <form id="tiktok-draft-form">
+          <fieldset disabled>
+            <label class="lbl">Phiên bản TikTok<select class="field" name="version">
+              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
+            </select></label>
+            <button class="btn primary" type="submit" aria-describedby="tiktok-draft-reason">Gửi vào nháp TikTok</button>
+          </fieldset>
+        </form>
+        <p class="save-state" id="tiktok-draft-state" role="status"></p>
+        <div id="tiktok-drafts"></div>
       </section>
       <div>
         <label class="lbl" for="memo">Ghi chú (lượt xem, nhạc đã dùng…)</label>

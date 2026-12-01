@@ -2,6 +2,7 @@ import { HttpError, json, readJson, send } from './http.mjs';
 import { platforms, trackingLinks } from './links.mjs';
 import { dayStart } from './dates.mjs';
 import { dashboard, ranges, summarize } from './stats.mjs';
+import { matchedPost, tiktokVideoId } from './tiktok-videos.mjs';
 
 function invalid(field) {
   throw new HttpError(400, `Trường ${field} không hợp lệ.`);
@@ -110,8 +111,7 @@ function exportCsv(videos, stats, web) {
   }).join(',')).join('\r\n') + '\r\n';
 }
 
-export function createApi({ store, built, publicBaseUrl, env, umami, facebook, session }) {
-  const tiktok = { configured: Boolean(env.TIKTOK_CLIENT_KEY) };
+export function createApi({ store, built, publicBaseUrl, env, umami, facebook, tiktok, session }) {
   const web = Boolean(env.UMAMI_USERNAME);
   const bio = trackingLinks();
 
@@ -119,6 +119,7 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, s
     const statsPostId = Number(/^\/api\/posts\/(\d+)\/stats$/.exec(path)?.[1]);
     if (req.method === 'GET') {
       if (path === '/api/connect/facebook/start' || path === '/api/connect/facebook/callback') return facebook.connectRoute(req, res, path);
+      if (path === '/api/connect/tiktok/start' || path === '/api/connect/tiktok/callback') return tiktok.connectRoute(req, res, path);
       const processingId = Number(/^\/api\/connect\/facebook\/posts\/(\d+)\/status$/.exec(path)?.[1]);
       if (Number.isSafeInteger(processingId)) return json(res, 200, await facebook.checkPost(processingId));
       if (path === '/api/me') return json(res, 200, { authenticated: true, public_base_url: publicBaseUrl });
@@ -126,7 +127,9 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, s
         const videos = store.videos();
         return json(res, 200, { built, bio, ...dashboard(store, videos), videos: videos.map(v => ({ ...v, links: trackingLinks(v) })) });
       }
-      if (path === '/api/connections') return json(res, 200, { umami: { ...umami.status(), visible: web }, facebook: facebook.status(session(req)), tiktok });
+      if (path === '/api/connections') return json(res, 200, {
+        umami: { ...umami.status(), visible: web }, facebook: facebook.status(session(req)), tiktok: tiktok.status(),
+      });
       if (path === '/api/stats/dashboard') return json(res, 200, dashboard(store, store.videos()));
       if (Number.isSafeInteger(statsPostId)) {
         if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
@@ -148,6 +151,10 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, s
         if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) await readJson(req);
         return json(res, 200, path === '/api/sync/facebook' ? await facebook.sync(session(req)) : facebook.disconnect(session(req)));
       }
+      if (req.method === 'POST' && (path === '/api/sync/tiktok' || path === '/api/connect/tiktok/disconnect')) {
+        if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) await readJson(req);
+        return json(res, 200, path === '/api/sync/tiktok' ? await tiktok.sync() : await tiktok.disconnect());
+      }
       const manualSync = req.method === 'POST' && path === '/api/sync/umami';
       const statsId = Number(/^\/api\/stats\/(\d+)$/.exec(path)?.[1]);
       const deleteSnapshot = req.method === 'DELETE' && Number.isSafeInteger(statsId);
@@ -164,6 +171,10 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, s
         if (path === '/api/connect/facebook/link') return json(res, 200, await facebook.link(body, session(req)));
         const publish = /^\/api\/videos\/([\w-]+)\/facebook\/publish$/.exec(path);
         if (publish) return json(res, 201, await facebook.publish(publish[1], body));
+        if (path === '/api/connect/tiktok/verify-prefix') return json(res, 200, tiktok.setVerified(body));
+        if (path === '/api/connect/tiktok/link') return json(res, 200, tiktok.link(body));
+        const draft = /^\/api\/videos\/([\w-]+)\/tiktok\/draft$/.exec(path);
+        if (draft) return json(res, 201, await tiktok.sendDraft(draft[1], body));
       }
       if (req.method === 'POST' && Number.isSafeInteger(statsPostId)) {
         if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
@@ -178,7 +189,17 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, s
       const postId = Number(/^\/api\/posts\/(\d+)$/.exec(path)?.[1]);
       if (Number.isSafeInteger(postId) && ['PATCH', 'DELETE'].includes(req.method)) {
         if (req.method === 'PATCH') {
-          const post = store.changePost(postId, postFields(body, false));
+          const fields = postFields(body, false);
+          const previous = store.post(postId);
+          if (previous?.platform === 'tiktok' && previous.status === 'draft' && (fields.platform ?? 'tiktok') === 'tiktok' && fields.url) {
+            const externalId = tiktokVideoId(fields.url);
+            if (!externalId) throw new HttpError(400, 'Dán link TikTok đầy đủ có dạng /@tài-khoản/video/mã-video.');
+            const posts = store.videos().flatMap(video => video.posts).filter(post => post.id !== postId);
+            if (matchedPost(externalId, posts)) throw new HttpError(409, 'Link TikTok đã được lưu ở bài đăng khác.');
+            Object.assign(fields, { status: 'published', external_id: externalId,
+              posted_at: fields.posted_at ?? new Date().toISOString() });
+          }
+          const post = store.changePost(postId, fields);
           if (post) return json(res, 200, post);
         } else if (store.removePost(postId)) {
           res.writeHead(204);

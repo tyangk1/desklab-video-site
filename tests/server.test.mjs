@@ -173,7 +173,7 @@ test('migrates V1a data and upserts catalog metadata in source order while prese
     }).views, 1);
   } finally { store.close(); }
   const migrated = new DatabaseSync(join(DATA_DIR, 'manager.db'));
-  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2, 3]); }
+  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4]); }
   finally { migrated.close(); }
 });
 
@@ -250,7 +250,8 @@ test('shows connection booleans without leaking configured values', async t => {
   assert.deepEqual(connections.umami, { ...umami, visible: true });
   assert.equal(connections.facebook.configured, false);
   assert.equal(connections.facebook.connected, false);
-  assert.deepEqual(connections.tiktok, { configured: false });
+  assert.equal(connections.tiktok.configured, false);
+  assert.equal(connections.tiktok.connected, false);
   const sync = await fetch(`${base}/api/sync/umami`, { method: 'POST', headers: { cookie, 'X-DLV': '1' } });
   assert.deepEqual(await sync.json(), umami);
 });

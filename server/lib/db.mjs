@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { facebookMigration, facebookStore } from './facebook-store.mjs';
+import { tiktokMigration, tiktokStore } from './tiktok-store.mjs';
 
 const migrations = [
   `CREATE TABLE videos (
@@ -40,6 +41,7 @@ const migrations = [
   );
   CREATE TABLE umami_days (day TEXT PRIMARY KEY);`,
   facebookMigration,
+  tiktokMigration,
 ];
 
 function transaction(db, run) {
@@ -212,5 +214,6 @@ export function openStore(directory, catalog) {
     lastSync: (provider = 'umami') => lastSync.get(provider, provider) ?? null,
     hasSuccessfulSync: () => Boolean(successfulSync.get()),
     facebook: facebookStore(db, run => transaction(db, run)),
+    tiktok: tiktokStore(db, run => transaction(db, run)),
   };
 }

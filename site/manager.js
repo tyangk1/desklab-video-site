@@ -1,6 +1,7 @@
 import { formatNumber, setupStatistics, vietnamDay } from './statistics.js';
 import { platformChips, sparkline, videoKpis } from './video-stats.js';
 import { setupFacebook } from './facebook.js';
+import { setupTikTok } from './tiktok.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'desklab-video-status-v1';
@@ -236,6 +237,7 @@ function postStats(post) {
 }
 
 function renderPosts(video) {
+  tiktok.renderPosts(video);
   const list = $('posts');
   if (!toggles.has(video)) toggles.set(video, new Set());
   const inFlight = toggles.get(video);
@@ -330,6 +332,7 @@ function open(index) {
   $('nxt').disabled = current >= videos.length - 1;
   renderPosts(v);
   facebook.open(v, version, $('cap').value);
+  tiktok.open(v, version);
   updateSaveState(v);
   if (!dialog.open) dialog.showModal();
   player.play().catch(() => {});
@@ -409,6 +412,7 @@ $('nxt').onclick = () => open(current + 1);
 $('close').onclick = () => dialog.close();
 dialog.addEventListener('close', () => {
   facebook.close();
+  tiktok.close();
   player.pause();
   const replacement = opener?.dataset.i === undefined ? $('open-next') : document.querySelector(`.card[data-i="${opener.dataset.i}"]`);
   (opener?.isConnected ? opener : replacement ?? $('q')).focus();
@@ -422,7 +426,7 @@ dialog.addEventListener('keydown', e => {
 
 const loadStatistics = setupStatistics(api);
 const tabs = [...document.querySelectorAll('[data-panel]')];
-const facebook = setupFacebook(api, {
+const connectorUi = {
   videos: () => videos,
   async reload() {
     const data = await api('videos');
@@ -448,7 +452,9 @@ const facebook = setupFacebook(api, {
       void refreshDashboard();
     }
   },
-});
+};
+const facebook = setupFacebook(api, connectorUi);
+const tiktok = setupTikTok(api, connectorUi);
 for (const tab of tabs) tab.onclick = () => {
   for (const button of tabs) {
     button.setAttribute('aria-pressed', String(button === tab));
@@ -481,13 +487,11 @@ function renderUmami(umami) {
 async function refreshConnections() {
   try {
     const connections = await api('connections');
-    for (const key of ['umami', 'tiktok']) {
-      const { configured } = connections[key];
-      const badge = document.querySelector(`[data-connection="${key}"]`);
-      badge.textContent = configured ? 'Đã cấu hình' : 'Chưa cấu hình';
-      badge.classList.toggle('on', configured);
-    }
+    const badge = document.querySelector('[data-connection="umami"]');
+    badge.textContent = connections.umami.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+    badge.classList.toggle('on', connections.umami.configured);
     facebook.render(connections.facebook);
+    tiktok.render(connections.tiktok);
     if (!syncingUmami) renderUmami(connections.umami);
   } catch (error) {
     pageError(`Không thể tải thông tin kết nối. ${error.message}`);
@@ -514,7 +518,8 @@ $('umami-sync').onclick = async () => {
 async function loadCallbackUrls() {
   const me = await api('me');
   for (const key of ['facebook', 'tiktok']) $(`${key}-callback`).textContent = `${me.public_base_url}/api/connect/${key}/callback`;
-  $('tiktok-prefix').textContent = `${me.public_base_url}/`;
+  $('tiktok-prefix').textContent = `${me.public_base_url}/media/`;
+  $('tiktok-website').textContent = `${me.public_base_url}/`;
 }
 
 function offerImport() {

@@ -94,10 +94,12 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
 .video-sort{width:auto;max-width:100%}
 .legal{max-width:730px;margin:auto}
 .publish-panel{padding:12px;border:1px solid var(--line);border-radius:10px}
-.publish-panel h3,#facebook-unmatched h3{margin:0;font-size:16px}
+.publish-panel h3,#facebook-unmatched h3,#tiktok-unmatched h3{margin:0;font-size:16px}
 .publish-panel p{margin:.4em 0;overflow-wrap:anywhere}
 #publish-status:empty,#facebook-state:empty{display:none}
-#publish-form fieldset{display:grid;gap:8px;border:0;margin:8px 0 0;padding:0;min-width:0}
+#publish-form fieldset,#tiktok-draft-form fieldset{display:grid;gap:8px;border:0;margin:8px 0 0;padding:0;min-width:0}
+#tiktok-drafts .reel-match{grid-template-columns:minmax(0,1fr)}
+#tiktok-verification{display:flex;margin:10px 0}
 #publish-form button{justify-self:start}
 #publish-window{display:block;margin-top:4px}
 #facebook-picker{margin:10px 0;align-items:end}
