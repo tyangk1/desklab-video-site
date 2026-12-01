@@ -4,6 +4,7 @@ import { dirname, extname, join } from 'node:path';
 import { chromium } from '../../excel-lab/node_modules/playwright/index.mjs';
 import { dayWindow, vietnamDay } from '../server/lib/dates.mjs';
 import { catalog, fakeUmami, fixture, password } from './fixtures.mjs';
+import { fakeFacebook } from './fake-facebook.mjs';
 
 const key = 'desklab-video-status-v1';
 const postedUrl = 'https://www.tiktok.com/@desklab/video/123456';
@@ -77,14 +78,18 @@ const fake = await fakeUmami(call => {
 });
 let app;
 let closedApp;
+let facebookApp;
+let graph;
 let browser;
 const errors = [];
-function monitor(page) {
+function monitor(page, base = app.base, allowed = []) {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', error => errors.push(error.message));
   page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText}`));
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  page.on('request', request => { if (!request.url().startsWith(app.base + '/')) errors.push(`External request: ${request.url()}`); });
+  page.on('request', request => {
+    if (![base, ...allowed].some(origin => request.url().startsWith(origin + '/'))) errors.push(`External request: ${request.url()}`);
+  });
 }
 
 try {
@@ -138,6 +143,7 @@ try {
   await dialog.getByLabel('Lượt xem', { exact: true }).fill('200');
   await dialog.getByRole('button', { name: 'Lưu số liệu', exact: true }).click();
   await dialog.getByText('Đã lưu số liệu.', { exact: true }).waitFor();
+  await dialog.getByRole('img', { name: 'Lượt xem theo thời gian' }).waitFor();
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
   await page.locator('.card[data-i="2"]').click();
@@ -166,7 +172,9 @@ try {
 
   await page.getByRole('button', { name: 'Kết nối', exact: true }).click();
   await page.getByText('Đã cấu hình', { exact: true }).waitFor();
-  assert.equal(await page.getByText('Chưa cấu hình', { exact: true }).count(), 2);
+  await page.locator('#facebook-card').getByText('Chưa cấu hình', { exact: true }).waitFor();
+  assert.ok(await page.locator('#facebook-callback').isVisible());
+  assert.equal(await page.locator('.connection-grid .pill').filter({ hasText: /^Chưa cấu hình$/ }).count(), 2);
   await page.getByRole('button', { name: 'Đồng bộ ngay', exact: true }).click();
   await page.getByText(/Đã đồng bộ\./).waitFor();
   assert.equal(await page.locator('#umami-rows').textContent(), '3');
@@ -186,7 +194,7 @@ try {
   const report = page.getByRole('table', { name: 'Số liệu theo video' });
   const rows = report.locator('tbody tr');
   const row = rows.filter({ has: page.getByRole('cell', { name: '02', exact: true }) });
-  assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4), ['1.000', '—', '25', '2', '3', '5']);
+  assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4), ['1.000', '—', '25', '2', '3', '5', '—', '—']);
   const sort = report.getByRole('button', { name: 'View TT', exact: true });
   await sort.click();
   assert.equal(await rows.first().getByRole('cell').first().textContent(), '00');
@@ -196,6 +204,59 @@ try {
   await checkViewport(page);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.waitForURL(app.base + '/login');
+
+  graph = await fakeFacebook({ verifyMedia: true, reels: [
+    { id: '7010', description: 'https://desklab.yan.io.vn/?utm_content=fb-02' },
+    { id: '7011', description: 'Reel sẽ ghép thủ công' },
+  ] });
+  facebookApp = await fixture(graph.env, { localPublic: true });
+  await writeMedia(browser, facebookApp.MEDIA_DIR);
+  const fbPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  monitor(fbPage, facebookApp.base, [graph.base]);
+  await signIn(fbPage, facebookApp.base);
+  const fbCard = fbPage.locator('#facebook-card');
+  const tab = name => fbPage.getByRole('button', { name, exact: true });
+  await tab('Kết nối').click();
+  await fbCard.getByText('Chưa kết nối', { exact: true }).waitFor();
+  assert.equal(await fbPage.locator('#umami-card').isVisible(), false);
+  await fbCard.getByRole('link', { name: 'Kết nối Facebook' }).click();
+  await fbPage.getByLabel('Chọn Trang Facebook').selectOption('101');
+  await tab('Kết nối Trang').click();
+  await fbCard.getByText('DeskLab Page', { exact: true }).waitFor();
+  await fbCard.getByRole('button', { name: 'Đồng bộ ngay' }).click();
+  await fbCard.getByText('Đã đồng bộ.', { exact: true }).waitFor();
+  await fbCard.getByText('Reel chưa ghép', { exact: true }).waitFor();
+  await fbCard.getByLabel('Video để ghép với Reel 7011').selectOption('03');
+  await fbCard.getByRole('button', { name: 'Ghép Reel' }).click();
+  await fbCard.getByText('Đã ghép Reel.', { exact: true }).waitFor();
+  assert.equal(await fbCard.getByText('Reel chưa ghép', { exact: true }).isVisible(), false);
+  await checkViewport(fbPage);
+  await tab('Thống kê').click();
+  await fbPage.getByRole('img', { name: /Lượt xem từ .*Facebook 24\.600/ }).waitFor();
+  const fbReport = fbPage.getByRole('table', { name: 'Số liệu theo video' });
+  const row02 = fbReport.locator('tbody tr').filter({ has: fbPage.getByRole('cell', { name: '02', exact: true }) });
+  assert.ok(await row02.getByRole('cell', { name: '12.300', exact: true }).isVisible());
+  assert.equal(await fbReport.getByRole('columnheader', { name: /Lượt vào web/ }).count(), 0);
+  assert.equal(await fbPage.getByText(/tt-bio/).isVisible(), false);
+  assert.equal(await fbPage.getByText('Lượt vào web từ Facebook', { exact: true }).isVisible(), false);
+  await checkViewport(fbPage);
+  await tab('Video').click();
+  await fbPage.getByLabel('Sắp xếp video').selectOption('views');
+  assert.equal(await fbPage.locator('.card').first().getAttribute('data-i'), '2');
+  await fbPage.locator('.card[data-i="2"]').getByText(/12,3 N view · 32 thích/).waitFor();
+  assert.equal(await fbPage.locator('#stats .stat').filter({ hasText: 'Tổng view Facebook' }).locator('b').textContent(), '24.600');
+  const fbDialog = fbPage.getByRole('dialog');
+  await fbPage.locator('.card[data-i="0"]').click();
+  await fbDialog.getByRole('button', { name: 'Đăng ngay', exact: true }).click();
+  await fbDialog.getByText('Reel đã đăng.', { exact: true }).waitFor();
+  assert.ok(await fbDialog.getByRole('checkbox', { name: 'Đã đăng Facebook', exact: true }).isChecked());
+  assert.equal(graph.calls.filter(call => call.form.upload_phase === 'finish').length, 1);
+  assert.ok(graph.calls.some(call => call.query.fields === 'status'));
+  await checkViewport(fbPage);
+  await fbDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await tab('Kết nối').click();
+  await fbCard.getByRole('button', { name: 'Ngắt kết nối' }).click();
+  await fbCard.getByText('Chưa kết nối', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
 
   closedApp = await fixture({ MANAGER_PASSWORD: undefined });
@@ -205,9 +266,9 @@ try {
   await noPassword.getByText('Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.', { exact: true }).waitFor();
   assert.equal(await noPassword.locator('.card').count(), 0);
   await checkViewport(noPassword);
-  console.log('E2E passed: manual stats, Umami sync, KPI and chart data, sorting, 390×844 with no horizontal overflow, zero console errors or failed requests, and V1a regression checks.');
+  console.log('E2E passed: V1 regressions, Umami configured and hidden, dashboard stats, Facebook OAuth/Page picker, sync and matching, publish and status, 390×844 without overflow, and zero console errors.');
 } finally {
   await browser?.close();
-  await Promise.all([app?.close(), closedApp?.close()]);
-  await fake.close();
+  await Promise.all([app?.close(), closedApp?.close(), facebookApp?.close()]);
+  await Promise.all([fake.close(), graph?.close()]);
 }

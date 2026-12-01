@@ -6,7 +6,7 @@ const cookieName = 'dlv_session';
 const sessionSeconds = 30 * 24 * 60 * 60;
 const lockWindow = 15 * 60 * 1000;
 
-function loadSecret(directory) {
+export function loadSecret(directory) {
   const path = join(directory, 'secret.key');
   try { return checkedSecret(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const temporary = join(directory, `.secret-${randomBytes(12).toString('hex')}`);
@@ -64,13 +64,13 @@ export function createAuth(directory, password, environment) {
     return {};
   }
 
-  function valid(req) {
-    if (!expected) return false;
+  function session(req) {
+    if (!expected) return null;
     const value = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${cookieName}=`));
     const match = /^(\d{1,12})\.([\w-]{32})\.([\w-]{43})$/.exec(value?.slice(cookieName.length + 1) ?? '');
-    if (!match || Number(match[1]) <= Date.now() / 1000) return false;
-    return timingSafeEqual(Buffer.from(match[3]), Buffer.from(sign(`${match[1]}.${match[2]}`)));
+    if (!match || Number(match[1]) <= Date.now() / 1000) return null;
+    return timingSafeEqual(Buffer.from(match[3]), Buffer.from(sign(`${match[1]}.${match[2]}`))) ? match[2] : null;
   }
 
-  return { configured: Boolean(expected), check, valid, clear: req => cookie(req, '', 0) };
+  return { configured: Boolean(expected), check, session, valid: req => Boolean(session(req)), clear: req => cookie(req, '', 0) };
 }

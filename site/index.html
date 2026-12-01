@@ -46,6 +46,12 @@
       <button data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button>
       <button data-v="silent" aria-pressed="false">Không tiếng</button>
     </div>
+    <select id="video-sort" class="field video-sort" aria-label="Sắp xếp video">
+      <option value="order">Thứ tự</option>
+      <option value="views">Nhiều view nhất</option>
+      <option value="recent">Mới đăng</option>
+      <option value="todo">Chưa đăng trước</option>
+    </select>
     <a class="btn" id="export" href="/api/export.csv" download>Xuất CSV trạng thái</a>
   </div>
 
@@ -62,8 +68,12 @@
     <div id="stats-results" hidden>
       <div class="kpis" id="stats-kpis"></div>
       <div class="panel chart-panel">
-        <h2>Lượt vào web theo ngày</h2>
+        <h2 id="stats-chart-title">Lượt xem theo ngày</h2>
         <div id="stats-chart"></div>
+      </div>
+      <div class="panel chart-panel" data-umami hidden>
+        <h2>Lượt xem theo ngày</h2>
+        <div id="stats-views-chart"></div>
       </div>
       <div class="panel">
         <h2>Số liệu theo video</h2>
@@ -77,19 +87,21 @@
               <th scope="col"><button data-sort="tt_views">View TT<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="fb_views">View FB<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="likes">Thích (TT+FB)<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button data-sort="tt_web">Lượt vào web TT<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button data-sort="fb_web">Lượt vào web FB<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button data-sort="web_rate">Lượt vào web / 1.000 view<span aria-hidden="true"></span></button></th>
+              <th scope="col" data-umami hidden><button data-sort="tt_web">Lượt vào web TT<span aria-hidden="true"></span></button></th>
+              <th scope="col" data-umami hidden><button data-sort="fb_web">Lượt vào web FB<span aria-hidden="true"></span></button></th>
+              <th scope="col" data-umami hidden><button data-sort="web_rate">Lượt vào web / 1.000 view<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="comments">Bình luận<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="shares">Chia sẻ<span aria-hidden="true"></span></button></th>
             </tr></thead>
             <tbody id="stats-rows"></tbody>
           </table>
         </div>
-        <p class="note">TikTok không cho bấm link trong caption, nên lượt vào web từ TikTok chủ yếu tính ở link bio (tt-bio).</p>
+        <p class="note" data-umami hidden>TikTok không cho bấm link trong caption, nên lượt vào web từ TikTok chủ yếu tính ở link bio (tt-bio).</p>
       </div>
     </div>
   </section>
   <section id="connections" class="connection-grid" aria-label="Kết nối" hidden>
-    <article class="panel">
+    <article class="panel" id="umami-card" hidden>
       <h2>Umami</h2><p class="pill" data-connection="umami">Đang kiểm tra…</p>
       <p id="umami-setup">Trong Coolify, đặt <code>UMAMI_USERNAME</code> và <code>UMAMI_PASSWORD</code>, rồi triển khai lại. Có thể đổi máy chủ và website qua <code>UMAMI_URL</code> và <code>UMAMI_WEBSITE_ID</code>.</p>
       <dl class="connection-details">
@@ -99,9 +111,28 @@
       <p class="save-state" id="umami-state" role="status"></p>
       <button class="btn primary" id="umami-sync" type="button" disabled>Đồng bộ ngay</button>
     </article>
-    <article class="panel">
+    <article class="panel" id="facebook-card">
       <h2>Facebook</h2><p class="pill" data-connection="facebook">Đang kiểm tra…</p>
-      <p>Tạo tài khoản Meta for Developers và ứng dụng loại Business. Thêm Trang DeskLab, đặt <code>META_APP_ID</code> và <code>META_APP_SECRET</code> trong Coolify, rồi thêm URL chuyển hướng <code id="facebook-callback"></code>.</p>
+      <p id="facebook-setup" hidden>Tạo Trang DeskLab và ứng dụng Business trong Meta for Developers. Thêm Facebook Login for Business và các quyền <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>pages_read_user_content</code>, <code>pages_manage_engagement</code>, <code>read_insights</code>. Thêm URL chuyển hướng <code id="facebook-callback"></code>, rồi đặt <code>META_APP_ID</code> và <code>META_APP_SECRET</code> trong Coolify. Nếu dùng cấu hình đăng nhập riêng, đặt thêm <code>META_LOGIN_CONFIG_ID</code>.</p>
+      <dl class="connection-details" id="facebook-details" hidden>
+        <dt>Trang</dt><dd id="facebook-page"></dd>
+        <dt>Lần đồng bộ gần nhất</dt><dd id="facebook-time"></dd>
+        <dt>Reel đã gửi trong 24 giờ</dt><dd id="facebook-quota"></dd>
+      </dl>
+      <form id="facebook-picker" class="row" hidden>
+        <label class="lbl">Chọn Trang Facebook<select class="field" id="facebook-pages" required></select></label>
+        <button class="btn primary" type="submit">Kết nối Trang</button>
+      </form>
+      <p class="save-state" id="facebook-state" role="status"></p>
+      <div class="row">
+        <a class="btn primary" id="facebook-connect" href="/api/connect/facebook/start" hidden>Kết nối Facebook</a>
+        <button class="btn primary" id="facebook-sync" type="button" hidden>Đồng bộ ngay</button>
+        <button class="btn" id="facebook-disconnect" type="button" hidden>Ngắt kết nối</button>
+      </div>
+      <section id="facebook-unmatched" hidden>
+        <h3>Reel chưa ghép</h3>
+        <div id="facebook-reels"></div>
+      </section>
     </article>
     <article class="panel">
       <h2>TikTok</h2><p class="pill" data-connection="tiktok">Đang kiểm tra…</p>
@@ -142,6 +173,28 @@
         </div>
       </div>
       <div class="post-list" id="posts"></div>
+      <section class="publish-panel" id="publish-panel">
+        <h3>Đăng lên Facebook Reels</h3>
+        <p class="note" id="publish-account" role="status"></p>
+        <p class="note" id="publish-status" role="status"></p>
+        <ul class="note" id="publish-scheduled" hidden></ul>
+        <form id="publish-form" hidden>
+          <fieldset>
+            <label class="lbl">Phiên bản<select class="field" name="version">
+              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
+            </select></label>
+            <label class="lbl">Mô tả Reel<textarea name="description"></textarea></label>
+            <label class="lbl">Thời điểm đăng<select class="field" name="mode">
+              <option value="now">Đăng ngay</option><option value="schedule">Hẹn giờ</option>
+            </select></label>
+            <label class="lbl" id="publish-schedule" hidden>Ngày giờ hẹn (giờ Việt Nam)
+              <input class="field" type="datetime-local" name="scheduled_at">
+              <span class="note" id="publish-window"></span>
+            </label>
+            <button class="btn primary" type="submit">Đăng ngay</button>
+          </fieldset>
+        </form>
+      </section>
       <div>
         <label class="lbl" for="memo">Ghi chú (lượt xem, nhạc đã dùng…)</label>
         <textarea id="memo" style="min-height:60px"></textarea>
@@ -171,6 +224,7 @@
 <template id="post-stats-template">
   <div class="post-stats">
     <p class="post-latest note"></p>
+    <div class="post-sparkline"></div>
     <details>
       <summary>Cập nhật số liệu</summary>
       <form class="post-stats-form">

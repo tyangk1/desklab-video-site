@@ -8,7 +8,7 @@ import { createApp } from '../server/server.mjs';
 export const password = 'local-test-password';
 export const catalog = globalThis.DESKLAB_MANAGER;
 
-export async function fixture(overrides = {}) {
+export async function fixture(overrides = {}, { localPublic = false } = {}) {
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const root = await mkdtemp(join(testDirectory, '.dlv-'));
   if (dirname(root) !== testDirectory || !basename(root).startsWith('.dlv-')) throw new Error('Unexpected fixture directory');
@@ -17,8 +17,17 @@ export async function fixture(overrides = {}) {
   let server;
   try {
     await mkdir(MEDIA_DIR);
-    server = createApp({ NODE_ENV: 'test', DATA_DIR, MEDIA_DIR, MANAGER_PASSWORD: password, ...overrides });
-    server.listen(0, '127.0.0.1');
+    let port = 0;
+    let publicUrl;
+    if (localPublic) {
+      const listener = createServer().listen(0, '127.0.0.1');
+      await once(listener, 'listening');
+      port = listener.address().port;
+      await new Promise(resolve => listener.close(resolve));
+      publicUrl = `http://127.0.0.1:${port}`;
+    }
+    server = createApp({ NODE_ENV: 'test', DATA_DIR, MEDIA_DIR, MANAGER_PASSWORD: password, PUBLIC_BASE_URL: publicUrl, ...overrides });
+    server.listen(port, '127.0.0.1');
     await once(server, 'listening');
   } catch (error) {
     server?.close();

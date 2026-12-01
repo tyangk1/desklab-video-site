@@ -24,11 +24,19 @@ Trên Bash, dùng `MANAGER_PASSWORD='mat-khau-cuc-bo' MEDIA_DIR=./media npm star
 | `UMAMI_USERNAME`, `UMAMI_PASSWORD` | Tài khoản Umami có quyền xem báo cáo của website. Để trống một trong hai biến thì không đồng bộ. |
 | `UMAMI_URL` | `https://stats.yan.io.vn` |
 | `UMAMI_WEBSITE_ID` | `fa10d8ad-a609-445e-93f2-14ac92d80856` |
-| `META_APP_ID`, `TIKTOK_CLIENT_KEY` | Hiển thị trạng thái cấu hình trong mục Kết nối |
+| `META_APP_ID`, `META_APP_SECRET` | Thông tin ứng dụng Meta để kết nối Trang Facebook |
+| `META_LOGIN_CONFIG_ID` | Tùy chọn, mã cấu hình User access token trong Facebook Login for Business |
+| `META_GRAPH_VERSION` | `v27.0` |
+| `META_GRAPH_BASE`, `META_UPLOAD_BASE`, `META_OAUTH_BASE` | `https://graph.facebook.com`, `https://rupload.facebook.com`, `https://www.facebook.com` |
+| `TIKTOK_CLIENT_KEY` | Hiển thị trạng thái cấu hình trong mục Kết nối |
 
 Umami đồng bộ 60 ngày kể từ lần đầu chạy thành công, rồi tự làm mới hôm nay và hôm qua mỗi giờ. Có thể bấm **Đồng bộ ngay** trong mục **Kết nối**. Mục **Thống kê** cộng số liệu mới nhất của mỗi bài trong khoảng ngày đã chọn theo giờ Việt Nam. CSV dùng toàn bộ lịch sử. Lượt vào từ link bio tính vào tổng của từng nền tảng.
 
-Chạy `node --test` để kiểm tra máy chủ và `node tests/e2e.mjs` để chạy kiểm tra Chromium qua Playwright có sẵn trong `../excel-lab/node_modules`.
+Khi không đặt `UMAMI_USERNAME`, phần lượt vào web được ẩn và biểu đồ dùng lượt xem từ các lần ghi nhận số liệu. Số liệu nhập tay và số liệu Facebook được tổng hợp theo lần ghi nhận mới nhất của mỗi bài.
+
+Để kết nối Facebook, tạo Trang DeskLab và ứng dụng Business, bật Facebook Login for Business và cấp [các quyền Pages cần thiết](docs/facebook-api.md). Đăng ký `/api/connect/facebook/callback` trên đúng `PUBLIC_BASE_URL` và dùng `/privacy`, `/terms` cho biểu mẫu ứng dụng. Chủ trang cần có quyền đăng nội dung và phân tích Trang. Đặt biến môi trường trong Coolify, rồi chọn **Kết nối Facebook**. Mục **Kết nối** hỗ trợ đồng bộ ngay và ghép Reel. Đồng bộ định kỳ chạy mỗi 6 giờ.
+
+Chạy `node --test` để kiểm tra máy chủ và `node tests/e2e.mjs` để chạy kiểm tra Chromium qua Playwright có sẵn trong `../excel-lab/node_modules`. Kiểm tra Facebook và Umami dùng máy chủ giả trên localhost.
 
 ## Coolify
 

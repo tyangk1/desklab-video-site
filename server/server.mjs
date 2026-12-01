@@ -3,10 +3,11 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../site/manager-data.js';
 import { createApi } from './lib/api.mjs';
-import { createAuth } from './lib/auth.mjs';
+import { createAuth, loadSecret } from './lib/auth.mjs';
 import { openStore } from './lib/db.mjs';
 import { HttpError, json, readBody, redirect, send, serveFile } from './lib/http.mjs';
 import { createUmami } from './lib/umami.mjs';
+import { createFacebook } from './lib/facebook.mjs';
 
 const site = fileURLToPath(new URL('../site/', import.meta.url));
 const unavailable = 'Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.';
@@ -34,7 +35,8 @@ export function createApp(env = process.env) {
   const store = openStore(dataDir, catalog);
   const auth = createAuth(dataDir, env.MANAGER_PASSWORD, env.NODE_ENV);
   const umami = createUmami({ store, env });
-  const api = createApi({ store, built: catalog.built, publicBaseUrl, env, umami });
+  const facebook = createFacebook({ store, env, publicBaseUrl, secret: loadSecret(dataDir), session: auth.session });
+  const api = createApi({ store, built: catalog.built, publicBaseUrl, env, umami, facebook, session: auth.session });
 
   let backedUp;
   function dailyBackup() {
@@ -61,6 +63,7 @@ export function createApp(env = process.env) {
     try {
       if (path === '/healthz' && read) return send(res, 200, 'ok');
       if (path === '/style.css' && read) return await serveFile(req, res, site, 'style.css');
+      if ((path === '/privacy' || path === '/terms') && read) return await serveFile(req, res, site, path.slice(1) + '.html');
       if (path.startsWith('/media/') && read) return await serveFile(req, res, mediaDir, path.slice(7), true);
       if (path === '/login' && (read || req.method === 'POST')) {
         if (!auth.configured) return loginPage(res, read ? 200 : 503, unavailable, true);
@@ -99,8 +102,8 @@ export function createApp(env = process.env) {
       return send(res, status, message);
     }
   });
-  server.once('listening', umami.start);
-  server.on('close', () => { clearInterval(timer); umami.stop(); store.close(); });
+  server.once('listening', () => { umami.start(); facebook.start(); });
+  server.on('close', () => { clearInterval(timer); umami.stop(); facebook.stop(); store.close(); });
   return server;
 }
 

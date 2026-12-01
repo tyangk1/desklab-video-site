@@ -1,7 +1,7 @@
 import { HttpError, json, readJson, send } from './http.mjs';
 import { platforms, trackingLinks } from './links.mjs';
 import { dayStart } from './dates.mjs';
-import { ranges, summarize } from './stats.mjs';
+import { dashboard, ranges, summarize } from './stats.mjs';
 
 function invalid(field) {
   throw new HttpError(400, `Trường ${field} không hợp lệ.`);
@@ -90,16 +90,18 @@ function legacyEntries(status, store) {
   return entries;
 }
 
-function exportCsv(videos, stats) {
+function exportCsv(videos, stats, web) {
   const rows = [['so', 'tieu_de', 'tiktok_ngay_dang', 'tiktok_link', 'facebook_ngay_dang', 'facebook_link', 'ghi_chu',
-    'tiktok_luot_xem', 'tiktok_luot_thich', 'tiktok_luot_vao_web', 'facebook_luot_xem', 'facebook_luot_thich', 'facebook_luot_vao_web']];
+    'tiktok_luot_xem', 'tiktok_luot_thich', ...(web ? ['tiktok_luot_vao_web'] : []),
+    'facebook_luot_xem', 'facebook_luot_thich', ...(web ? ['facebook_luot_vao_web'] : [])]];
   for (const [i, video] of videos.entries()) {
     const posts = platforms.flatMap(platform => {
       const post = video.posts.find(p => p.platform === platform && p.status === 'published');
       return [post?.posted_at?.slice(0, 10), post?.url];
     });
     const { tt_views, tt_likes, tt_web, fb_views, fb_likes, fb_web } = stats[i];
-    rows.push([video.id, video.title, ...posts, video.memo, tt_views, tt_likes, tt_web, fb_views, fb_likes, fb_web]);
+    rows.push([video.id, video.title, ...posts, video.memo, tt_views, tt_likes, ...(web ? [tt_web] : []),
+      fb_views, fb_likes, ...(web ? [fb_web] : [])]);
   }
   return '\uFEFF' + rows.map(row => row.map(value => {
     let cell = String(value ?? '');
@@ -108,21 +110,24 @@ function exportCsv(videos, stats) {
   }).join(',')).join('\r\n') + '\r\n';
 }
 
-export function createApi({ store, built, publicBaseUrl, env, umami }) {
-  const connections = {
-    facebook: { configured: Boolean(env.META_APP_ID) },
-    tiktok: { configured: Boolean(env.TIKTOK_CLIENT_KEY) },
-  };
+export function createApi({ store, built, publicBaseUrl, env, umami, facebook, session }) {
+  const tiktok = { configured: Boolean(env.TIKTOK_CLIENT_KEY) };
+  const web = Boolean(env.UMAMI_USERNAME);
   const bio = trackingLinks();
 
   return async function api(req, res, path) {
     const statsPostId = Number(/^\/api\/posts\/(\d+)\/stats$/.exec(path)?.[1]);
     if (req.method === 'GET') {
+      if (path === '/api/connect/facebook/start' || path === '/api/connect/facebook/callback') return facebook.connectRoute(req, res, path);
+      const processingId = Number(/^\/api\/connect\/facebook\/posts\/(\d+)\/status$/.exec(path)?.[1]);
+      if (Number.isSafeInteger(processingId)) return json(res, 200, await facebook.checkPost(processingId));
       if (path === '/api/me') return json(res, 200, { authenticated: true, public_base_url: publicBaseUrl });
       if (path === '/api/videos') {
-        return json(res, 200, { built, bio, videos: store.videos().map(v => ({ ...v, links: trackingLinks(v) })) });
+        const videos = store.videos();
+        return json(res, 200, { built, bio, ...dashboard(store, videos), videos: videos.map(v => ({ ...v, links: trackingLinks(v) })) });
       }
-      if (path === '/api/connections') return json(res, 200, { umami: umami.status(), ...connections });
+      if (path === '/api/connections') return json(res, 200, { umami: { ...umami.status(), visible: web }, facebook: facebook.status(session(req)), tiktok });
+      if (path === '/api/stats/dashboard') return json(res, 200, dashboard(store, store.videos()));
       if (Number.isSafeInteger(statsPostId)) {
         if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
         return json(res, 200, store.stats(statsPostId));
@@ -130,15 +135,19 @@ export function createApi({ store, built, publicBaseUrl, env, umami }) {
       if (path === '/api/stats/summary') {
         const range = new URLSearchParams(req.url.split('?')[1]).get('range') ?? '30';
         if (!ranges.includes(range)) invalid('range');
-        return json(res, 200, summarize(store, store.videos(), range));
+        return json(res, 200, summarize(store, store.videos(), range, undefined, web));
       }
       if (path === '/api/export.csv') {
         const videos = store.videos();
         res.setHeader('Content-Disposition', 'attachment; filename="desklab-video-trang-thai.csv"');
-        return send(res, 200, exportCsv(videos, summarize(store, videos, 'all').rows), 'text/csv; charset=utf-8');
+        return send(res, 200, exportCsv(videos, summarize(store, videos, 'all', undefined, web).rows, web), 'text/csv; charset=utf-8');
       }
     } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       if (req.headers['x-dlv'] !== '1') throw new HttpError(403, 'Yêu cầu thiếu xác nhận X-DLV.');
+      if (req.method === 'POST' && (path === '/api/sync/facebook' || path === '/api/connect/facebook/disconnect')) {
+        if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) await readJson(req);
+        return json(res, 200, path === '/api/sync/facebook' ? await facebook.sync(session(req)) : facebook.disconnect(session(req)));
+      }
       const manualSync = req.method === 'POST' && path === '/api/sync/umami';
       const statsId = Number(/^\/api\/stats\/(\d+)$/.exec(path)?.[1]);
       const deleteSnapshot = req.method === 'DELETE' && Number.isSafeInteger(statsId);
@@ -150,6 +159,12 @@ export function createApi({ store, built, publicBaseUrl, env, umami }) {
         return res.end();
       }
       const body = await readJson(req);
+      if (req.method === 'POST') {
+        if (path === '/api/connect/facebook/page') return facebook.select(res, session(req), body);
+        if (path === '/api/connect/facebook/link') return json(res, 200, await facebook.link(body, session(req)));
+        const publish = /^\/api\/videos\/([\w-]+)\/facebook\/publish$/.exec(path);
+        if (publish) return json(res, 201, await facebook.publish(publish[1], body));
+      }
       if (req.method === 'POST' && Number.isSafeInteger(statsPostId)) {
         if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
         return json(res, 201, store.addStats(statsPostId, statsFields(body)));

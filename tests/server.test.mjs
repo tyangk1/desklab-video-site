@@ -173,7 +173,7 @@ test('migrates V1a data and upserts catalog metadata in source order while prese
     }).views, 1);
   } finally { store.close(); }
   const migrated = new DatabaseSync(join(DATA_DIR, 'manager.db'));
-  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2]); }
+  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2, 3]); }
   finally { migrated.close(); }
 });
 
@@ -227,7 +227,7 @@ test('exports UTF-8 BOM CSV with one row per video, posted dates, links and memo
   assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf');
   const rows = bytes.subarray(3).toString('utf8').trimEnd().split('\r\n');
   assert.equal(rows.length, catalog.videos.length + 1);
-  assert.match(rows[1], /^"00".*,"2026-12-01","https:\/\/example\.test\/t","2026-12-03","https:\/\/example\.test\/f","Có ""ghi chú"", mới"(?:,""){6}$/);
+  assert.match(rows[1], /^"00".*,"2026-12-01","https:\/\/example\.test\/t","2026-12-03","https:\/\/example\.test\/f","Có ""ghi chú"", mới"(?:,""){4}$/);
 });
 
 test('builds case, launch and bio UTM links with platform-specific content values', async t => {
@@ -246,7 +246,11 @@ test('shows connection booleans without leaking configured values', async t => {
   const body = await (await call('/api/connections')).text();
   assert.doesNotMatch(body, /private-/);
   const umami = { configured: false, rows: 0, last_sync_at: null, status: 'not_configured', message: null };
-  assert.deepEqual(JSON.parse(body), { umami, facebook: { configured: true }, tiktok: { configured: false } });
+  const connections = JSON.parse(body);
+  assert.deepEqual(connections.umami, { ...umami, visible: true });
+  assert.equal(connections.facebook.configured, false);
+  assert.equal(connections.facebook.connected, false);
+  assert.deepEqual(connections.tiktok, { configured: false });
   const sync = await fetch(`${base}/api/sync/umami`, { method: 'POST', headers: { cookie, 'X-DLV': '1' } });
   assert.deepEqual(await sync.json(), umami);
 });
@@ -304,7 +308,7 @@ test('validates, creates, lists and deletes manual snapshots and cascades post d
 });
 
 test('aggregates each post’s latest in-range snapshot and attributed web visits by Vietnam calendar day', async t => {
-  const { call, DATA_DIR } = await session(t);
+  const { call, DATA_DIR } = await session(t, { UMAMI_USERNAME: 'umami-available' });
   const now = vietnamDay(new Date());
   const oldest = shiftDay(now, -6);
   const older = shiftDay(now, -7);
@@ -331,7 +335,7 @@ test('aggregates each post’s latest in-range snapshot and attributed web visit
   assert.deepEqual(week.kpis, { tt_views: 140, fb_views: 60, tt_web: 7, fb_web: 4, top_video: { id: '02', title, web: 6 } });
   assert.deepEqual(week.rows.find(row => row.id === '02'), {
     id: '02', title, tt_date: now, fb_date: now, tt_views: 140, fb_views: 60, tt_likes: 10, fb_likes: 3,
-    likes: 13, tt_web: 3, fb_web: 3, web_rate: 30,
+    likes: 13, comments: null, shares: null, tt_web: 3, fb_web: 3, web_rate: 30,
   });
   assert.equal(week.rows.find(row => row.id === '01').fb_views, null);
   assert.equal(week.rows.find(row => row.id === '03').tt_views, null);

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { facebookMigration, facebookStore } from './facebook-store.mjs';
 
 const migrations = [
   `CREATE TABLE videos (
@@ -38,6 +39,7 @@ const migrations = [
     updated_at TEXT NOT NULL, PRIMARY KEY(day, utm_content)
   );
   CREATE TABLE umami_days (day TEXT PRIMARY KEY);`,
+  facebookMigration,
 ];
 
 function transaction(db, run) {
@@ -96,12 +98,13 @@ export function openStore(directory, catalog) {
   const hasPost = db.prepare('SELECT 1 FROM posts WHERE video_id = ? AND platform = ? LIMIT 1');
   const allNotes = db.prepare('SELECT * FROM video_notes ORDER BY video_id');
   const selectStats = db.prepare('SELECT * FROM stats_snapshots WHERE post_id = ? ORDER BY taken_at DESC, id DESC');
-  const insertStats = db.prepare(`INSERT INTO stats_snapshots (post_id, taken_at, views, likes, comments, shares, source)
-    VALUES (?, ?, ?, ?, ?, ?, 'manual') RETURNING *`);
+  const insertStats = db.prepare(`INSERT INTO stats_snapshots (post_id, taken_at, views, likes, comments, shares, reach, extra_json, source)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`);
   const deleteStats = db.prepare('DELETE FROM stats_snapshots WHERE id = ?');
   const allStats = db.prepare('SELECT * FROM stats_snapshots ORDER BY id');
-  const latestStats = db.prepare(`SELECT post_id, views, likes FROM (
-    SELECT post_id, views, likes, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY taken_at DESC, id DESC) AS rank
+  const snapshotSeries = db.prepare('SELECT post_id, taken_at, views, likes, comments, shares FROM stats_snapshots ORDER BY taken_at, id');
+  const latestStats = db.prepare(`SELECT post_id, views, likes, comments, shares FROM (
+    SELECT post_id, views, likes, comments, shares, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY taken_at DESC, id DESC) AS rank
     FROM stats_snapshots WHERE taken_at >= ? AND taken_at < ?
   ) WHERE rank = 1`);
   const selectVisits = db.prepare('SELECT day, utm_content, views FROM web_visits WHERE day BETWEEN ? AND ? ORDER BY day');
@@ -111,11 +114,11 @@ export function openStore(directory, catalog) {
   const countVisits = db.prepare('SELECT COUNT(*) AS rows FROM web_visits');
   const recordDay = db.prepare('INSERT OR IGNORE INTO umami_days (day) VALUES (?)');
   const selectDays = db.prepare('SELECT day FROM umami_days WHERE day BETWEEN ? AND ? ORDER BY day');
-  const startSync = db.prepare("INSERT INTO sync_log (provider, started_at, status) VALUES ('umami', ?, 'running')");
+  const startSync = db.prepare("INSERT INTO sync_log (provider, started_at, status) VALUES (?, ?, 'running')");
   const finishSync = db.prepare('UPDATE sync_log SET finished_at = ?, status = ?, message = ? WHERE id = ?');
   const lastSync = db.prepare(`SELECT status, message, (
-    SELECT finished_at FROM sync_log WHERE provider = 'umami' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1
-  ) AS last_sync_at FROM sync_log WHERE provider = 'umami' ORDER BY id DESC LIMIT 1`);
+    SELECT finished_at FROM sync_log WHERE provider = ? AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1
+  ) AS last_sync_at FROM sync_log WHERE provider = ? ORDER BY id DESC LIMIT 1`);
   const successfulSync = db.prepare("SELECT 1 FROM sync_log WHERE provider = 'umami' AND status = 'ok' LIMIT 1");
 
   function videos() {
@@ -197,13 +200,17 @@ export function openStore(directory, catalog) {
   return {
     videos, hasVideo: id => Boolean(videoExists.get(id)), saveNote, addPost, changePost,
     removePost: id => Boolean(deletePost.run(id).changes), importStatus, backup, close: () => db.close(),
-    hasPost: id => Boolean(selectPost.get(id)), stats: id => selectStats.all(id),
-    addStats: (id, stats) => insertStats.get(id, stats.taken_at, stats.views, stats.likes, stats.comments, stats.shares),
+    hasPost: id => Boolean(selectPost.get(id)), post: id => selectPost.get(id), stats: id => selectStats.all(id),
+    addStats: (id, stats, source = 'manual') => insertStats.get(id, stats.taken_at, stats.views, stats.likes, stats.comments, stats.shares,
+      stats.reach ?? null, stats.extra_json ?? null, source),
+    snapshots: () => snapshotSeries.all(),
     removeStats: id => Boolean(deleteStats.run(id).changes), latestStats: (start, end) => latestStats.all(start, end),
     saveVisits, visits: (start, end) => selectVisits.all(start, end), visitCount: () => countVisits.get().rows,
     visitDays: (start, end) => selectDays.all(start, end),
-    startSync: start => startSync.run(start).lastInsertRowid,
+    startSync: (start, provider = 'umami') => startSync.run(provider, start).lastInsertRowid,
     finishSync: (id, end, status, message) => finishSync.run(end, status, message, id),
-    lastSync: () => lastSync.get() ?? null, hasSuccessfulSync: () => Boolean(successfulSync.get()),
+    lastSync: (provider = 'umami') => lastSync.get(provider, provider) ?? null,
+    hasSuccessfulSync: () => Boolean(successfulSync.get()),
+    facebook: facebookStore(db, run => transaction(db, run)),
   };
 }
