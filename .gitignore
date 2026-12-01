@@ -1,2 +1,5 @@
 media-stage/
 media.tar
+/data/
+/media/
+/tests/.dlv-*/

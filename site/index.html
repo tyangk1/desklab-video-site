@@ -5,85 +5,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Video DeskLab</title>
-<style>
-:root{
-  --bg:#F6F8F7; --card:#FFFFFF; --ink:#10201B; --muted:#5B6B65; --line:#DDE5E1;
-  --jade:#0C7D62; --jade-soft:#E6F3EE; --marker:#FFF1A8; --warn:#8A5A00; --danger:#B3261E;
-  --radius:14px; --shadow:0 1px 2px rgba(16,32,27,.06),0 4px 16px rgba(16,32,27,.06);
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
-button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid var(--jade);outline-offset:2px}
-.wrap{max-width:1320px;margin:0 auto;padding:24px 16px 64px}
-header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:20px}
-h1{margin:0;font-size:28px;letter-spacing:-.02em}
-h1 span{color:var(--jade)}
-.sub{color:var(--muted);margin:4px 0 0}
-.stats{display:flex;gap:10px;flex-wrap:wrap}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:120px}
-.stat b{display:block;font-size:20px}
-.stat small{color:var(--muted)}
-.bar{height:6px;background:var(--line);border-radius:99px;margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--jade)}
-.next{display:flex;gap:16px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--jade);border-radius:var(--radius);padding:14px 16px;margin-bottom:18px;box-shadow:var(--shadow)}
-.next img{width:54px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
-.next .t{flex:1;min-width:0}
-.next .t small{color:var(--jade);font-weight:600;text-transform:uppercase;letter-spacing:.04em;font-size:12px}
-.next .t div{font-weight:600}
-.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
-.search{flex:1;min-width:220px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 14px;min-height:38px}
-.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.seg button{border:0;background:none;padding:8px 12px;min-height:38px}
-.seg button[aria-pressed="true"]{background:var(--jade-soft);color:var(--jade);font-weight:600}
-.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;min-height:38px;display:inline-flex;align-items:center;color:var(--ink);text-decoration:none;white-space:nowrap}
-.btn.primary{background:var(--jade);border-color:var(--jade);color:#fff;font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column;text-align:left;padding:0;transition:transform .15s ease,box-shadow .15s ease}
-.card:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(16,32,27,.08),0 10px 24px rgba(16,32,27,.10)}
-.thumb{position:relative;aspect-ratio:9/16;background:#EEF2F0;max-height:300px;overflow:hidden}
-.thumb img{width:100%;height:100%;object-fit:cover;object-position:top}
-.num{position:absolute;top:8px;left:8px;background:var(--ink);color:#fff;border-radius:8px;padding:2px 8px;font-weight:700;font-size:13px}
-.dur{position:absolute;bottom:8px;right:8px;background:rgba(16,32,27,.8);color:#fff;border-radius:6px;padding:1px 7px;font-size:12px}
-.body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;flex:1}
-.title{font-weight:600;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
-.pill{font-size:12px;border-radius:99px;padding:2px 9px;border:1px solid var(--line);color:var(--muted)}
-.pill.on{background:var(--jade-soft);border-color:#B9DDD0;color:var(--jade);font-weight:600}
-.empty{padding:40px;text-align:center;color:var(--muted)}
-dialog{border:0;border-radius:18px;padding:0;max-width:min(1040px,calc(100vw - 24px));width:100%;box-shadow:0 20px 60px rgba(16,32,27,.3)}
-dialog::backdrop{background:rgba(16,32,27,.55)}
-.dlg{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:0}
-.player{background:#0E1A16;display:flex;align-items:center;justify-content:center;padding:16px}
-.player video{width:100%;max-height:78vh;aspect-ratio:9/16;background:#000;border-radius:10px}
-.info{padding:20px 22px;display:flex;flex-direction:column;gap:14px;max-height:88vh;overflow:auto}
-.info h2{margin:0;font-size:20px;line-height:1.3}
-.meta{color:var(--muted);font-size:13px}
-label.lbl{font-size:13px;font-weight:600;color:var(--muted)}
-textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.check{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
-.check input{width:18px;height:18px;accent-color:var(--jade)}
-.check small{color:var(--muted)}
-.links{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
-.link{display:flex;gap:8px;align-items:center}
-.link code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px}
-.close{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:20px;line-height:1}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;z-index:10}
-.toast.show{opacity:1;transform:translateX(-50%)}
-.note{font-size:13px;color:var(--muted)}
-.warn{color:var(--warn)}
-@media (max-width:760px){
-  .dlg{grid-template-columns:1fr}
-  .player video{max-height:60vh}
-  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="wrap">
@@ -92,9 +15,23 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
       <h1>Desk<span>Lab</span> · Video</h1>
       <p class="sub" id="sub">Xem nhanh, chép caption và đánh dấu video đã đăng.</p>
     </div>
-    <div class="stats" id="stats"></div>
+    <form action="/logout" method="post"><button class="btn logout" type="submit">Đăng xuất</button></form>
   </header>
 
+  <nav class="seg tabs" aria-label="Mục quản lý">
+    <button data-panel="videos" aria-controls="videos" aria-pressed="true">Video</button>
+    <button data-panel="statistics" aria-controls="statistics" aria-pressed="false">Thống kê</button>
+    <button data-panel="connections" aria-controls="connections" aria-pressed="false">Kết nối</button>
+  </nav>
+  <p class="error" id="page-error" role="alert" hidden></p>
+
+  <main>
+  <section id="videos" aria-label="Video">
+  <div class="stats" id="stats"></div>
+  <div class="panel import" id="import-banner" hidden>
+    <span>Chuyển trạng thái đã lưu trên trình duyệt này lên máy chủ</span>
+    <button class="btn primary" id="import-local">Chuyển trạng thái</button>
+  </div>
   <div class="next" id="next" hidden></div>
 
   <div class="toolbar">
@@ -109,10 +46,29 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
       <button data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button>
       <button data-v="silent" aria-pressed="false">Không tiếng</button>
     </div>
-    <button class="btn" id="export">Xuất CSV trạng thái</button>
+    <a class="btn" id="export" href="/api/export.csv" download>Xuất CSV trạng thái</a>
   </div>
 
   <div class="grid" id="grid"></div>
+  </section>
+  <section id="statistics" class="panel" aria-label="Thống kê" hidden>
+    Sắp có: lượt xem và lượt vào web theo từng video
+  </section>
+  <section id="connections" class="connection-grid" aria-label="Kết nối" hidden>
+    <article class="panel">
+      <h2>Umami</h2><p class="pill" data-connection="umami">Đang kiểm tra…</p>
+      <p>Trong Coolify, đặt mật khẩu quản lý <code>MANAGER_PASSWORD</code> và thông tin Umami <code>UMAMI_URL</code>, <code>UMAMI_USERNAME</code>, <code>UMAMI_PASSWORD</code>, <code>UMAMI_WEBSITE_ID</code>, rồi triển khai lại.</p>
+    </article>
+    <article class="panel">
+      <h2>Facebook</h2><p class="pill" data-connection="facebook">Đang kiểm tra…</p>
+      <p>Tạo tài khoản Meta for Developers và ứng dụng loại Business. Thêm Trang DeskLab, đặt <code>META_APP_ID</code> và <code>META_APP_SECRET</code> trong Coolify, rồi thêm URL chuyển hướng <code id="facebook-callback"></code>.</p>
+    </article>
+    <article class="panel">
+      <h2>TikTok</h2><p class="pill" data-connection="tiktok">Đang kiểm tra…</p>
+      <p>Tạo ứng dụng trong TikTok for Developers, thêm Login Kit và Content Posting API. Thêm URL chuyển hướng <code id="tiktok-callback"></code>, xác minh tiền tố URL <code id="tiktok-prefix"></code>, đặt <code>TIKTOK_CLIENT_KEY</code> và <code>TIKTOK_CLIENT_SECRET</code> trong Coolify, rồi gửi ứng dụng để xét duyệt.</p>
+    </article>
+  </section>
+  </main>
 </div>
 
 <dialog id="dlg" aria-labelledby="dlg-title">
@@ -137,17 +93,22 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
         <div class="row" style="margin-top:6px"><button class="btn primary" id="copy-cap">Sao chép caption</button></div>
       </div>
       <div class="links">
-        <span class="lbl">Link có UTM (dán vào bio, bình luận ghim hoặc bài Facebook)</span>
+        <span class="lbl">Link có UTM (bình luận ghim hoặc bài Facebook)</span>
         <div class="link"><code id="l-tt"></code><button class="btn" data-copy="l-tt">Chép link TikTok</button></div>
         <div class="link"><code id="l-fb"></code><button class="btn" data-copy="l-fb">Chép link Facebook</button></div>
+        <div class="row">
+          <button class="btn" data-bio="tiktok">Chép link bio TikTok</button>
+          <button class="btn" data-bio="facebook">Chép link bio Facebook</button>
+        </div>
       </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="c-tt"> Đã đăng TikTok <small id="d-tt"></small></label>
-        <label class="check"><input type="checkbox" id="c-fb"> Đã đăng Facebook <small id="d-fb"></small></label>
-      </div>
+      <div class="post-list" id="posts"></div>
       <div>
         <label class="lbl" for="memo">Ghi chú (lượt xem, nhạc đã dùng…)</label>
         <textarea id="memo" style="min-height:60px"></textarea>
+      </div>
+      <div class="row">
+        <p class="save-state" id="save-state" role="status"></p>
+        <button class="btn" id="save-retry" type="button" hidden>Lưu lại</button>
       </div>
       <div class="row" style="justify-content:space-between">
         <button class="btn" id="prev">← Video trước</button>
@@ -155,127 +116,18 @@ textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:
       </div>
     </div>
   </div>
-  <button class="close" id="close" aria-label="Đóng">×</button>
+  <button class="close" id="close" aria-label="Đóng" autofocus>×</button>
+  <div class="toast" id="toast" role="status"></div>
 </dialog>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<template id="post-template">
+  <div class="post">
+    <label class="check"><input type="checkbox"><span></span></label>
+    <label class="lbl">Link bài đăng<input class="field" type="url" placeholder="https://…"></label>
+    <label class="lbl">Ngày đăng<input class="field" type="date"></label>
+  </div>
+</template>
 
-<script src="manager-data.js"></script>
-<script>
-(() => {
-  const data = globalThis.DESKLAB_MANAGER;
-  const $ = id => document.getElementById(id);
-  if (!data) { $('grid').innerHTML = '<p class="empty">Chưa có manager-data.js. Chạy <code>node build-manager.mjs</code> trong thư mục motion-guide.</p>'; return; }
-  const videos = data.videos;
-  const KEY = 'desklab-video-status-v1';
-  let state = {};
-  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
-  const st = id => (state[id] ||= {});
-  let filter = 'all', version = 'sfx', current = -1;
-  try { version = localStorage.getItem(KEY + '-ver') || 'sfx'; } catch {}
-
-  const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('vi-VN') : '';
-  const fullCaption = v => [v.caption, v.hashtags].filter(Boolean).join('\n\n');
-  const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1600); };
-  async function copy(text, msg) {
-    try { await navigator.clipboard.writeText(text); }
-    catch { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-    toast(msg);
-  }
-  const src = v => (version === 'sfx' && v.sfx) || v.silent;
-
-  function renderStats() {
-    const n = videos.length;
-    const tt = videos.filter(v => state[v.id]?.tiktok).length;
-    const fb = videos.filter(v => state[v.id]?.facebook).length;
-    const sfx = videos.filter(v => v.sfx).length;
-    $('stats').innerHTML = [
-      ['Video', n, null], ['TikTok', `${tt}/${n}`, tt / n], ['Facebook', `${fb}/${n}`, fb / n], ['Có tiếng nhẹ', `${sfx}/${n}`, null],
-    ].map(([k, v, p]) => `<div class="stat"><small>${k}</small><b>${v}</b>${p == null ? '' : `<div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div>`}</div>`).join('');
-    const nextIdx = videos.findIndex(v => !state[v.id]?.tiktok || !state[v.id]?.facebook);
-    const box = $('next');
-    if (nextIdx < 0) { box.hidden = true; return; }
-    const v = videos[nextIdx], s = state[v.id] || {};
-    const where = !s.tiktok && !s.facebook ? 'TikTok + Facebook' : !s.tiktok ? 'TikTok' : 'Facebook';
-    box.hidden = false;
-    box.innerHTML = `${v.cover ? `<img src="${v.cover}" alt="">` : ''}<div class="t"><small>Đăng tiếp theo · ${where}</small><div>${v.id}. ${v.title}</div></div><button class="btn primary" id="open-next">Mở</button>`;
-    $('open-next').onclick = () => open(nextIdx);
-  }
-
-  function matches(v) {
-    const q = $('q').value.trim().toLowerCase();
-    const s = state[v.id] || {};
-    if (filter === 'todo' && s.tiktok && s.facebook) return false;
-    if (filter === 'tiktok' && !s.tiktok) return false;
-    if (filter === 'facebook' && !s.facebook) return false;
-    return !q || `${v.id} ${v.title} ${v.caption} ${v.hashtags} ${v.slug}`.toLowerCase().includes(q);
-  }
-
-  function renderGrid() {
-    const list = videos.map((v, i) => [v, i]).filter(([v]) => matches(v));
-    $('grid').innerHTML = list.length ? list.map(([v, i]) => {
-      const s = state[v.id] || {};
-      return `<button class="card" data-i="${i}" aria-label="${v.id}. ${v.title.replace(/"/g, '&quot;')}">
-        <div class="thumb">${v.cover ? `<img loading="lazy" src="${v.cover}" alt="">` : ''}<span class="num">${v.id}</span>${v.seconds ? `<span class="dur">${Math.round(v.seconds)} giây</span>` : ''}</div>
-        <div class="body"><div class="title">${v.title}</div>
-        <div class="pills"><span class="pill ${s.tiktok ? 'on' : ''}">TikTok${s.tiktok ? ' ✓' : ''}</span><span class="pill ${s.facebook ? 'on' : ''}">Facebook${s.facebook ? ' ✓' : ''}</span>${v.sfx ? '' : '<span class="pill">không tiếng</span>'}</div></div>
-      </button>`;
-    }).join('') : '<p class="empty">Không có video nào khớp bộ lọc.</p>';
-    document.querySelectorAll('.card').forEach(c => c.onclick = () => open(+c.dataset.i));
-  }
-
-  function setVersionButtons() {
-    for (const group of ['ver', 'dlg-ver']) $(group).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === version)));
-  }
-
-  function fillDialog() {
-    const v = videos[current], s = st(v.id);
-    $('dlg-title').textContent = `${v.id}. ${v.title}`;
-    $('dlg-meta').textContent = [v.seconds && `${Math.round(v.seconds)} giây`, v.mb && `${v.mb.toFixed(1)} MB`, '1080×1920'].filter(Boolean).join(' · ');
-    const file = src(v);
-    if ($('player').getAttribute('src') !== file) $('player').src = file;
-    $('dl').href = file;
-    $('dl').setAttribute('download', file.split('/').pop());
-    $('nosfx').hidden = !(version === 'sfx' && !v.sfx);
-    $('cap').value = s.caption ?? fullCaption(v);
-    $('l-tt').textContent = v.tiktok; $('l-fb').textContent = v.facebook;
-    $('c-tt').checked = !!s.tiktok; $('c-fb').checked = !!s.facebook;
-    $('d-tt').textContent = fmtDate(s.tiktok); $('d-fb').textContent = fmtDate(s.facebook);
-    $('memo').value = s.memo || '';
-    $('prev').disabled = current <= 0; $('nxt').disabled = current >= videos.length - 1;
-  }
-
-  function open(i) { current = i; fillDialog(); if (!$('dlg').open) $('dlg').showModal(); $('player').play().catch(() => {}); }
-  function rerender() { renderStats(); renderGrid(); }
-
-  $('q').oninput = renderGrid;
-  $('filters').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; $('filters').querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); renderGrid(); };
-  const pickVersion = e => { const b = e.target.closest('[data-v]'); if (!b) return; version = b.dataset.v; try { localStorage.setItem(KEY + '-ver', version); } catch {} setVersionButtons(); if ($('dlg').open) { const t = $('player').currentTime; fillDialog(); $('player').currentTime = t; $('player').play().catch(() => {}); } };
-  $('ver').onclick = pickVersion; $('dlg-ver').onclick = pickVersion;
-  $('copy-cap').onclick = () => copy($('cap').value, 'Đã chép caption');
-  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).textContent, 'Đã chép link'));
-  $('cap').oninput = () => { const v = videos[current]; st(v.id).caption = $('cap').value === fullCaption(v) ? undefined : $('cap').value; save(); };
-  $('memo').oninput = () => { st(videos[current].id).memo = $('memo').value; save(); };
-  for (const [box, key] of [['c-tt', 'tiktok'], ['c-fb', 'facebook']]) {
-    $(box).onchange = () => { const s = st(videos[current].id); s[key] = $(box).checked ? new Date().toISOString() : undefined; save(); fillDialog(); rerender(); };
-  }
-  $('prev').onclick = () => open(current - 1);
-  $('nxt').onclick = () => open(current + 1);
-  $('close').onclick = () => $('dlg').close();
-  $('dlg').addEventListener('close', () => $('player').pause());
-  $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
-  document.addEventListener('keydown', e => { if (!$('dlg').open || /TEXTAREA|INPUT/.test(e.target.tagName)) return; if (e.key === 'ArrowRight' && current < videos.length - 1) open(current + 1); if (e.key === 'ArrowLeft' && current > 0) open(current - 1); });
-  $('export').onclick = () => {
-    const rows = [['so', 'tieu_de', 'tiktok', 'facebook', 'ghi_chu'], ...videos.map(v => { const s = state[v.id] || {}; return [v.id, v.title, fmtDate(s.tiktok), fmtDate(s.facebook), s.memo || '']; })];
-    const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'desklab-video-trang-thai.csv'; a.click();
-  };
-
-  $('sub').textContent = `${videos.length} video · cập nhật ${new Date(data.built).toLocaleString('vi-VN')} · trạng thái lưu trong trình duyệt này`;
-  setVersionButtons();
-  rerender();
-})();
-</script>
+<script type="module" src="/manager.js"></script>
 </body>
 </html>

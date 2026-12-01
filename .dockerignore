@@ -1,4 +1,9 @@
 .git
 README.md
+data
+docs
+media
 media-stage
 media.tar
+node_modules
+tests

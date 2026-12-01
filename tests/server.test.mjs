@@ -1,0 +1,260 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { openStore } from '../server/lib/db.mjs';
+import { trackingLinks } from '../server/lib/links.mjs';
+import { catalog, fixture, login, password } from './fixtures.mjs';
+
+async function app(t, env) {
+  const instance = await fixture(env);
+  t.after(() => instance.close());
+  return instance;
+}
+
+async function session(t, env) {
+  const instance = await app(t, env);
+  const signed = await login(instance.base);
+  assert.equal(signed.status, 303);
+  const cookie = signed.headers.get('set-cookie').split(';')[0];
+  const call = (path, method = 'GET', body) => fetch(instance.base + path, {
+    method,
+    headers: body === undefined ? { cookie } : { cookie, 'Content-Type': 'application/json', 'X-DLV': '1' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { ...instance, cookie, call };
+}
+
+function rawStatus(base, path) {
+  const { hostname, port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = request({ hostname, port, path }, res => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('fails closed for all protected routes without a password', async t => {
+  const { base } = await app(t, { MANAGER_PASSWORD: '' });
+  for (const path of ['/', '/index.html', '/manager.js', '/manager-data.js', '/logout', '/unknown']) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 503);
+    assert.match(await response.text(), /Trang quản lý chưa đặt mật khẩu\. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại\./);
+  }
+  const api = await fetch(`${base}/api/videos`);
+  assert.equal(api.status, 503);
+  assert.match((await api.json()).error, /Chủ trang cần đặt biến MANAGER_PASSWORD/);
+  assert.equal((await fetch(`${base}/login`)).status, 200);
+  assert.equal((await login(base)).status, 503);
+  assert.equal((await fetch(`${base}/style.css`)).status, 200);
+  const health = await fetch(`${base}/healthz`);
+  assert.equal(await health.text(), 'ok');
+  assert.equal(health.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(health.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+
+test('signs in with a correct password, rejects a wrong password and clears the cookie at logout', async t => {
+  const { base, DATA_DIR } = await app(t, { NODE_ENV: 'production' });
+  const protectedPage = await fetch(`${base}/`, { redirect: 'manual' });
+  assert.equal(protectedPage.status, 303);
+  assert.equal(protectedPage.headers.get('location'), '/login');
+  const wrong = await login(base, 'wrong');
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.headers.get('set-cookie'), null);
+  assert.match(await wrong.text(), /Mật khẩu không đúng/);
+  const local = await login(base);
+  assert.doesNotMatch(local.headers.get('set-cookie'), /; Secure/);
+  const signed = await login(base, password, { 'X-Forwarded-Proto': 'https' });
+  assert.equal(signed.status, 303);
+  assert.equal(signed.headers.get('location'), '/');
+  const setCookie = signed.headers.get('set-cookie');
+  assert.match(setCookie, /^dlv_session=.*; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/);
+  const cookie = setCookie.split(';')[0];
+  const headers = { cookie };
+  assert.equal((await fetch(`${base}/`, { headers })).status, 200);
+  assert.equal((await fetch(`${base}/api/me`, { headers })).status, 200);
+  const logout = await fetch(`${base}/logout`, { method: 'POST', redirect: 'manual', headers });
+  assert.equal(logout.headers.get('location'), '/login');
+  assert.match(logout.headers.get('set-cookie'), /^dlv_session=;.*Max-Age=0/);
+  const key = await stat(join(DATA_DIR, 'secret.key'));
+  assert.equal(key.size, 32);
+  if (process.platform !== 'win32') assert.equal(key.mode & 0o777, 0o600);
+});
+
+test('locks out the first forwarded hop for 15 minutes on the fifth failed login', async t => {
+  const { base } = await app(t);
+  const headers = { 'X-Forwarded-For': '192.0.2.1, 192.0.2.2' };
+  for (let attempt = 0; attempt < 4; attempt++) assert.equal((await login(base, 'wrong', headers)).status, 401);
+  const locked = await login(base, 'wrong', headers);
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers.get('retry-after'), '900');
+  assert.match(await locked.text(), /sau 15 phút/);
+  assert.equal((await login(base, password, { 'X-Forwarded-For': '192.0.2.1, 192.0.2.3' })).status, 429);
+  assert.equal((await login(base, password, { 'X-Forwarded-For': '192.0.2.2' })).status, 303);
+});
+
+test('rejects a tampered session cookie', async t => {
+  const { base, cookie } = await session(t);
+  const tampered = cookie.slice(0, -1) + (cookie.endsWith('x') ? 'y' : 'x');
+  const response = await fetch(`${base}/api/me`, { headers: { cookie: tampered } });
+  assert.equal(response.status, 401);
+});
+
+test('requires the CSRF header, JSON and a body of at most 64 KB', async t => {
+  const { base, cookie, call } = await session(t);
+  const path = `${base}/api/videos/00/note`;
+  const noHeader = await fetch(path, { method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(noHeader.status, 403);
+  const wrongType = await fetch(path, { method: 'PUT', headers: { cookie, 'X-DLV': '1' }, body: 'memo' });
+  assert.equal(wrongType.status, 415);
+  assert.equal((await call('/api/videos/00/note', 'PUT', { memo: 'x'.repeat(65_536) })).status, 413);
+  assert.equal((await call('/api/videos/00/note', 'PUT', { memo: 'x'.repeat(65_525) })).status, 200);
+});
+
+test('serves media bytes, suffix ranges, HEAD and unsatisfiable ranges publicly', async t => {
+  const { base, MEDIA_DIR } = await app(t, { MANAGER_PASSWORD: '' });
+  await writeFile(join(MEDIA_DIR, 'clip.mp4'), '0123456789');
+  const url = `${base}/media/clip.mp4`;
+  const complete = await fetch(url);
+  assert.equal(complete.status, 200);
+  assert.equal(complete.headers.get('content-type'), 'video/mp4');
+  assert.equal(complete.headers.get('cache-control'), 'public, max-age=604800');
+  assert.equal(complete.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await complete.text(), '0123456789');
+  const partial = await fetch(url, { headers: { Range: 'bytes=3-5' } });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), 'bytes 3-5/10');
+  assert.equal(await partial.text(), '345');
+  const suffix = await fetch(url, { headers: { Range: 'bytes=-2' } });
+  assert.equal(suffix.status, 206);
+  assert.equal(await suffix.text(), '89');
+  const head = await fetch(url, { method: 'HEAD', headers: { Range: 'bytes=8-' } });
+  assert.equal(head.status, 206);
+  assert.equal(head.headers.get('content-length'), '2');
+  assert.equal(await head.text(), '');
+  const invalid = await fetch(url, { headers: { Range: 'bytes=20-21' } });
+  assert.equal(invalid.status, 416);
+  assert.equal(invalid.headers.get('content-range'), 'bytes */10');
+});
+
+test('blocks raw and encoded traversal paths outside the media and static roots', async t => {
+  const { base, cookie } = await session(t);
+  for (const path of ['/media/../test-data/secret.key', '/media/%2e%2e/test-data/secret.key',
+    '/media/..%2ftest-data/secret.key', '/media/..%5ctest-data/secret.key', '/media/%00']) {
+    assert.equal(await rawStatus(base, path), 404, path);
+  }
+  assert.equal((await fetch(`${base}/server/server.mjs`, { headers: { cookie } })).status, 404);
+});
+
+test('upserts catalog metadata in source order while preserving existing notes and posts', async t => {
+  const { call, DATA_DIR } = await session(t);
+  const data = await (await call('/api/videos')).json();
+  assert.deepEqual(data.videos.map(v => v.id), catalog.videos.map(v => v.id));
+  await call('/api/videos/00/note', 'PUT', { memo: 'Keep' });
+  await call('/api/videos/00/posts', 'POST', { platform: 'facebook' });
+  const [first, second] = catalog.videos;
+  const store = openStore(DATA_DIR, { videos: [second, { ...first, title: 'Updated title' }] });
+  try {
+    const rows = store.videos();
+    assert.deepEqual(rows.map(v => v.id), ['01', '00']);
+    assert.equal(rows[1].title, 'Updated title');
+    assert.equal(rows[1].memo, 'Keep');
+    assert.equal(rows[1].posts[0].platform, 'facebook');
+  } finally { store.close(); }
+  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  try { assert.deepEqual(db.prepare('SELECT version FROM migrations').all().map(row => row.version), [1]); }
+  finally { db.close(); }
+});
+
+test('creates, lists, updates and deletes multiple posts for the same platform', async t => {
+  const { call } = await session(t);
+  const response = await call('/api/videos/00/posts', 'POST', { platform: 'tiktok', posted_at: '2026-12-01', url: 'https://example.test/a' });
+  assert.equal(response.status, 201);
+  const post = await response.json();
+  assert.equal(post.status, 'published');
+  assert.equal(post.source, 'manual');
+  assert.equal(post.posted_at, '2026-12-01T00:00:00.000Z');
+  assert.equal((await call('/api/videos/00/posts', 'POST', { platform: 'tiktok' })).status, 201);
+  const changed = await (await call(`/api/posts/${post.id}`, 'PATCH', { url: 'https://example.test/b', posted_at: '2026-12-02', note: 'new', external_id: 'abc' })).json();
+  assert.equal(changed.url, 'https://example.test/b');
+  assert.equal(changed.note, 'new');
+  assert.equal(changed.external_id, 'abc');
+  assert.equal(changed.posted_at, '2026-12-02T00:00:00.000Z');
+  assert.equal((await (await call('/api/videos')).json()).videos[0].posts.length, 2);
+  assert.equal((await call(`/api/posts/${post.id}`, 'DELETE', {})).status, 204);
+  assert.equal((await call(`/api/posts/${post.id}`, 'DELETE', {})).status, 404);
+  assert.equal((await (await call('/api/videos')).json()).videos[0].posts.length, 1);
+  assert.equal((await call('/api/videos/00/posts', 'POST', { platform: 'other' })).status, 400);
+});
+
+test('imports legacy status idempotently and fills only missing platforms and note fields', async t => {
+  const { call } = await session(t);
+  await call('/api/videos/00/note', 'PUT', { memo: 'server memo' });
+  await call('/api/videos/00/posts', 'POST', { platform: 'tiktok', posted_at: '2026-12-03' });
+  const input = { status: { '00': { tiktok: '2026-12-01T17:00:00.000Z', facebook: '2026-12-02T09:00:00.000Z', memo: 'local memo', caption: 'local caption' } } };
+  const once = await (await call('/api/import-local', 'POST', input)).json();
+  const again = await (await call('/api/import-local', 'POST', input)).json();
+  assert.deepEqual(once, { posts: 1, notes: 1 });
+  assert.deepEqual(again, { posts: 0, notes: 0 });
+  const [video] = (await (await call('/api/videos')).json()).videos;
+  assert.equal(video.memo, 'server memo');
+  assert.equal(video.caption_override, 'local caption');
+  assert.deepEqual(video.posts.map(p => [p.platform, p.posted_at]), [
+    ['tiktok', '2026-12-03T00:00:00.000Z'], ['facebook', '2026-12-02T09:00:00.000Z'],
+  ]);
+});
+
+test('exports UTF-8 BOM CSV with one row per video, posted dates, links and memo', async t => {
+  const { call } = await session(t);
+  await call('/api/videos/00/note', 'PUT', { memo: 'Có "ghi chú", mới' });
+  await call('/api/videos/00/posts', 'POST', { platform: 'tiktok', url: 'https://example.test/t', posted_at: '2026-12-01' });
+  await call('/api/videos/00/posts', 'POST', { platform: 'facebook', url: 'https://example.test/f', posted_at: '2026-12-03' });
+  const response = await call('/api/export.csv');
+  assert.match(response.headers.get('content-type'), /^text\/csv/);
+  assert.match(response.headers.get('content-disposition'), /attachment/);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf');
+  const rows = bytes.subarray(3).toString('utf8').trimEnd().split('\r\n');
+  assert.equal(rows.length, catalog.videos.length + 1);
+  assert.match(rows[1], /^"00".*,"2026-12-01","https:\/\/example\.test\/t","2026-12-03","https:\/\/example\.test\/f","Có ""ghi chú"", mới"$/);
+});
+
+test('builds case, launch and bio UTM links with platform-specific content values', async t => {
+  const { call } = await session(t);
+  const { videos, bio } = await (await call('/api/videos')).json();
+  const root = 'https://desklab.yan.io.vn';
+  assert.equal(videos[0].links.tiktok, `${root}/tinh-huong/${catalog.videos[0].slug}?utm_source=tiktok&utm_medium=social&utm_campaign=launch&utm_content=tt-00`);
+  assert.equal(videos[1].links.facebook, `${root}/tinh-huong/${catalog.videos[1].slug}?utm_source=facebook&utm_medium=social&utm_campaign=cases&utm_content=fb-01`);
+  assert.equal(bio.tiktok, `${root}/?utm_source=tiktok&utm_medium=social&utm_campaign=cases&utm_content=tt-bio`);
+  assert.equal(bio.facebook, `${root}/?utm_source=facebook&utm_medium=social&utm_campaign=cases&utm_content=fb-bio`);
+  assert.match(trackingLinks({ id: '99', slug: 'có dấu' }).tiktok, /\/tinh-huong\/c%C3%B3%20d%E1%BA%A5u\?/);
+});
+
+test('shows connection booleans without leaking configured values', async t => {
+  const { call } = await session(t, { UMAMI_USERNAME: 'private-user', META_APP_ID: 'private-app', TIKTOK_CLIENT_KEY: '' });
+  const body = await (await call('/api/connections')).text();
+  assert.doesNotMatch(body, /private-/);
+  assert.deepEqual(JSON.parse(body), { umami: { configured: true }, facebook: { configured: true }, tiktok: { configured: false } });
+});
+
+test('writes daily backups of posts and notes and retains 14 dates', async t => {
+  const { call, DATA_DIR } = await session(t);
+  const directory = join(DATA_DIR, 'backups');
+  const today = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(await readdir(directory), [`${today}.json`]);
+  await call('/api/videos/00/note', 'PUT', { memo: 'backup memo' });
+  await call('/api/videos/00/posts', 'POST', { platform: 'facebook' });
+  const store = openStore(DATA_DIR, catalog);
+  try {
+    for (let offset = 16; offset >= 0; offset--) {
+      store.backup(new Date(Date.parse(today) - offset * 86_400_000).toISOString().slice(0, 10));
+    }
+  } finally { store.close(); }
+  assert.equal((await readdir(directory)).length, 14);
+  const { posts, notes } = JSON.parse(await readFile(join(directory, `${today}.json`), 'utf8'));
+  assert.equal(posts[0].platform, 'facebook');
+  assert.equal(notes[0].memo, 'backup memo');
+});
