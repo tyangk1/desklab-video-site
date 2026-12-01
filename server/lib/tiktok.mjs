@@ -158,10 +158,13 @@ export function createTikTok({ store, env, publicBaseUrl, secret, session }) {
     if (!state.consume(owner, query.get('state'))) return done('state');
     if (query.has('error') || !query.get('code')) return done('denied');
     const attempt = authAttempt;
+    let step = 'exchange';
     try {
       const data = await api.exchange(query.get('code'), redirectUri);
       const issued = Date.now();
+      step = 'validate';
       validateCredentials(data);
+      step = 'profile';
       const permissions = typeof data.scope === 'string' ? data.scope.split(',').map(scope => scope.trim()) : [];
       if (!permissions.includes('user.info.basic')) return done('permissions');
       const user = await api.profile(data.access_token, permissions);
@@ -173,7 +176,11 @@ export function createTikTok({ store, env, publicBaseUrl, secret, session }) {
         saveProfile(db.token(), user);
       });
       return done('connected');
-    } catch { return done('failed'); }
+    } catch (error) {
+      // Diagnostic only: step + TikTok error code + HTTP status, never tokens.
+      console.error(`TikTok connect failed at ${step}: ${error?.code ?? 'unknown'} http=${error?.httpStatus ?? ''}`.trim());
+      return done('failed');
+    }
   }
 
   async function runSync(started) {

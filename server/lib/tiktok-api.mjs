@@ -17,6 +17,7 @@ export class TikTokError extends HttpError {
     super(code === 'access_token_invalid' ? 409 : status === 429 ? 429 : 502,
       Object.hasOwn(errors, code) ? errors[code] : 'TikTok chưa xử lý được yêu cầu. Vui lòng thử lại.');
     this.code = code;
+    this.httpStatus = status;
     this.rejected = status >= 400 && status < 500;
   }
 }
