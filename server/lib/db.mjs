@@ -23,6 +23,21 @@ const migrations = [
     id INTEGER PRIMARY KEY, provider TEXT NOT NULL, started_at TEXT NOT NULL,
     finished_at TEXT, status TEXT NOT NULL, message TEXT
   );`,
+  `CREATE TABLE stats_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    taken_at TEXT NOT NULL,
+    views INTEGER NOT NULL CHECK (views >= 0),
+    likes INTEGER CHECK (likes >= 0), comments INTEGER CHECK (comments >= 0),
+    shares INTEGER CHECK (shares >= 0), reach INTEGER CHECK (reach >= 0), extra_json TEXT,
+    source TEXT NOT NULL CHECK (source IN ('manual', 'api'))
+  );
+  CREATE INDEX stats_post_date ON stats_snapshots(post_id, taken_at DESC, id DESC);
+  CREATE TABLE web_visits (
+    day TEXT NOT NULL, utm_content TEXT NOT NULL, views INTEGER NOT NULL CHECK (views >= 0),
+    updated_at TEXT NOT NULL, PRIMARY KEY(day, utm_content)
+  );
+  CREATE TABLE umami_days (day TEXT PRIMARY KEY);`,
 ];
 
 function transaction(db, run) {
@@ -80,6 +95,28 @@ export function openStore(directory, catalog) {
   const deletePost = db.prepare('DELETE FROM posts WHERE id = ?');
   const hasPost = db.prepare('SELECT 1 FROM posts WHERE video_id = ? AND platform = ? LIMIT 1');
   const allNotes = db.prepare('SELECT * FROM video_notes ORDER BY video_id');
+  const selectStats = db.prepare('SELECT * FROM stats_snapshots WHERE post_id = ? ORDER BY taken_at DESC, id DESC');
+  const insertStats = db.prepare(`INSERT INTO stats_snapshots (post_id, taken_at, views, likes, comments, shares, source)
+    VALUES (?, ?, ?, ?, ?, ?, 'manual') RETURNING *`);
+  const deleteStats = db.prepare('DELETE FROM stats_snapshots WHERE id = ?');
+  const allStats = db.prepare('SELECT * FROM stats_snapshots ORDER BY id');
+  const latestStats = db.prepare(`SELECT post_id, views, likes FROM (
+    SELECT post_id, views, likes, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY taken_at DESC, id DESC) AS rank
+    FROM stats_snapshots WHERE taken_at >= ? AND taken_at < ?
+  ) WHERE rank = 1`);
+  const selectVisits = db.prepare('SELECT day, utm_content, views FROM web_visits WHERE day BETWEEN ? AND ? ORDER BY day');
+  const upsertVisit = db.prepare(`INSERT INTO web_visits (day, utm_content, views, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(day, utm_content) DO UPDATE SET views = excluded.views, updated_at = excluded.updated_at`);
+  const pruneVisits = db.prepare('DELETE FROM web_visits WHERE day = ? AND utm_content NOT IN (SELECT value FROM json_each(?))');
+  const countVisits = db.prepare('SELECT COUNT(*) AS rows FROM web_visits');
+  const recordDay = db.prepare('INSERT OR IGNORE INTO umami_days (day) VALUES (?)');
+  const selectDays = db.prepare('SELECT day FROM umami_days WHERE day BETWEEN ? AND ? ORDER BY day');
+  const startSync = db.prepare("INSERT INTO sync_log (provider, started_at, status) VALUES ('umami', ?, 'running')");
+  const finishSync = db.prepare('UPDATE sync_log SET finished_at = ?, status = ?, message = ? WHERE id = ?');
+  const lastSync = db.prepare(`SELECT status, message, (
+    SELECT finished_at FROM sync_log WHERE provider = 'umami' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1
+  ) AS last_sync_at FROM sync_log WHERE provider = 'umami' ORDER BY id DESC LIMIT 1`);
+  const successfulSync = db.prepare("SELECT 1 FROM sync_log WHERE provider = 'umami' AND status = 'ok' LIMIT 1");
 
   function videos() {
     const rows = selectVideos.all().map(row => ({ ...row, posts: [] }));
@@ -134,10 +171,18 @@ export function openStore(directory, catalog) {
     });
   }
 
+  function saveVisits(day, visits, updatedAt) {
+    transaction(db, () => {
+      for (const [content, views] of visits) upsertVisit.run(day, content, views, updatedAt);
+      pruneVisits.run(day, JSON.stringify([...visits.keys()]));
+      recordDay.run(day);
+    });
+  }
+
   function backup(day = new Date().toISOString().slice(0, 10)) {
     const folder = join(directory, 'backups');
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const snapshot = transaction(db, () => ({ posts: selectPosts.all(), notes: allNotes.all() }));
+    const snapshot = transaction(db, () => ({ posts: selectPosts.all(), notes: allNotes.all(), stats_snapshots: allStats.all() }));
     const temporary = join(folder, `.backup-${randomBytes(12).toString('hex')}`);
     try {
       writeFileSync(temporary, JSON.stringify(snapshot, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
@@ -152,5 +197,13 @@ export function openStore(directory, catalog) {
   return {
     videos, hasVideo: id => Boolean(videoExists.get(id)), saveNote, addPost, changePost,
     removePost: id => Boolean(deletePost.run(id).changes), importStatus, backup, close: () => db.close(),
+    hasPost: id => Boolean(selectPost.get(id)), stats: id => selectStats.all(id),
+    addStats: (id, stats) => insertStats.get(id, stats.taken_at, stats.views, stats.likes, stats.comments, stats.shares),
+    removeStats: id => Boolean(deleteStats.run(id).changes), latestStats: (start, end) => latestStats.all(start, end),
+    saveVisits, visits: (start, end) => selectVisits.all(start, end), visitCount: () => countVisits.get().rows,
+    visitDays: (start, end) => selectDays.all(start, end),
+    startSync: start => startSync.run(start).lastInsertRowid,
+    finishSync: (id, end, status, message) => finishSync.run(end, status, message, id),
+    lastSync: () => lastSync.get() ?? null, hasSuccessfulSync: () => Boolean(successfulSync.get()),
   };
 }

@@ -1,5 +1,7 @@
 import { HttpError, json, readJson, send } from './http.mjs';
 import { platforms, trackingLinks } from './links.mjs';
+import { dayStart } from './dates.mjs';
+import { ranges, summarize } from './stats.mjs';
 
 function invalid(field) {
   throw new HttpError(400, `Trường ${field} không hợp lệ.`);
@@ -10,15 +12,34 @@ function text(value, field) {
   return value;
 }
 
-function postDate(value) {
+function postDate(value, field = 'posted_at') {
   if (value === null || value === '') return null;
-  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.test(value)) invalid('posted_at');
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.test(value)) invalid(field);
   const day = new Date(value.slice(0, 10));
   const date = new Date(value);
   if (!Number.isFinite(date.getTime()) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) {
-    invalid('posted_at');
+    invalid(field);
   }
   return date.toISOString();
+}
+
+function statsFields(body) {
+  const fields = {};
+  for (const field of ['views', 'likes', 'comments', 'shares']) {
+    if (field !== 'views' && !Object.hasOwn(body, field)) fields[field] = null;
+    else {
+      const value = body[field];
+      if (!Number.isSafeInteger(value) || value < 0) invalid(field);
+      fields[field] = value;
+    }
+  }
+  fields.taken_at = new Date().toISOString();
+  if (Object.hasOwn(body, 'taken_at')) {
+    const date = postDate(body.taken_at, 'taken_at');
+    if (!date) invalid('taken_at');
+    fields.taken_at = body.taken_at.length === 10 ? dayStart(body.taken_at) : date;
+  }
+  return fields;
 }
 
 function postUrl(value) {
@@ -69,14 +90,16 @@ function legacyEntries(status, store) {
   return entries;
 }
 
-function exportCsv(videos) {
-  const rows = [['so', 'tieu_de', 'tiktok_ngay_dang', 'tiktok_link', 'facebook_ngay_dang', 'facebook_link', 'ghi_chu']];
-  for (const video of videos) {
+function exportCsv(videos, stats) {
+  const rows = [['so', 'tieu_de', 'tiktok_ngay_dang', 'tiktok_link', 'facebook_ngay_dang', 'facebook_link', 'ghi_chu',
+    'tiktok_luot_xem', 'tiktok_luot_thich', 'tiktok_luot_vao_web', 'facebook_luot_xem', 'facebook_luot_thich', 'facebook_luot_vao_web']];
+  for (const [i, video] of videos.entries()) {
     const posts = platforms.flatMap(platform => {
       const post = video.posts.find(p => p.platform === platform && p.status === 'published');
       return [post?.posted_at?.slice(0, 10), post?.url];
     });
-    rows.push([video.id, video.title, ...posts, video.memo]);
+    const { tt_views, tt_likes, tt_web, fb_views, fb_likes, fb_web } = stats[i];
+    rows.push([video.id, video.title, ...posts, video.memo, tt_views, tt_likes, tt_web, fb_views, fb_likes, fb_web]);
   }
   return '\uFEFF' + rows.map(row => row.map(value => {
     let cell = String(value ?? '');
@@ -85,28 +108,52 @@ function exportCsv(videos) {
   }).join(',')).join('\r\n') + '\r\n';
 }
 
-export function createApi({ store, built, publicBaseUrl, env }) {
+export function createApi({ store, built, publicBaseUrl, env, umami }) {
   const connections = {
-    umami: { configured: Boolean(env.UMAMI_USERNAME) },
     facebook: { configured: Boolean(env.META_APP_ID) },
     tiktok: { configured: Boolean(env.TIKTOK_CLIENT_KEY) },
   };
   const bio = trackingLinks();
 
   return async function api(req, res, path) {
+    const statsPostId = Number(/^\/api\/posts\/(\d+)\/stats$/.exec(path)?.[1]);
     if (req.method === 'GET') {
       if (path === '/api/me') return json(res, 200, { authenticated: true, public_base_url: publicBaseUrl });
       if (path === '/api/videos') {
         return json(res, 200, { built, bio, videos: store.videos().map(v => ({ ...v, links: trackingLinks(v) })) });
       }
-      if (path === '/api/connections') return json(res, 200, connections);
+      if (path === '/api/connections') return json(res, 200, { umami: umami.status(), ...connections });
+      if (Number.isSafeInteger(statsPostId)) {
+        if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
+        return json(res, 200, store.stats(statsPostId));
+      }
+      if (path === '/api/stats/summary') {
+        const range = new URLSearchParams(req.url.split('?')[1]).get('range') ?? '30';
+        if (!ranges.includes(range)) invalid('range');
+        return json(res, 200, summarize(store, store.videos(), range));
+      }
       if (path === '/api/export.csv') {
+        const videos = store.videos();
         res.setHeader('Content-Disposition', 'attachment; filename="desklab-video-trang-thai.csv"');
-        return send(res, 200, exportCsv(store.videos()), 'text/csv; charset=utf-8');
+        return send(res, 200, exportCsv(videos, summarize(store, videos, 'all').rows), 'text/csv; charset=utf-8');
       }
     } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       if (req.headers['x-dlv'] !== '1') throw new HttpError(403, 'Yêu cầu thiếu xác nhận X-DLV.');
+      const manualSync = req.method === 'POST' && path === '/api/sync/umami';
+      const statsId = Number(/^\/api\/stats\/(\d+)$/.exec(path)?.[1]);
+      const deleteSnapshot = req.method === 'DELETE' && Number.isSafeInteger(statsId);
+      if (manualSync || deleteSnapshot) {
+        if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) await readJson(req);
+        if (manualSync) return json(res, 200, await umami.sync());
+        if (!store.removeStats(statsId)) throw new HttpError(404, 'Không tìm thấy bản ghi số liệu.');
+        res.writeHead(204);
+        return res.end();
+      }
       const body = await readJson(req);
+      if (req.method === 'POST' && Number.isSafeInteger(statsPostId)) {
+        if (!store.hasPost(statsPostId)) throw new HttpError(404, 'Không tìm thấy bài đăng.');
+        return json(res, 201, store.addStats(statsPostId, statsFields(body)));
+      }
       const video = /^\/api\/videos\/([\w-]+)\/(note|posts)$/.exec(path);
       if (video && ((req.method === 'PUT' && video[2] === 'note') || (req.method === 'POST' && video[2] === 'posts'))) {
         if (!store.hasVideo(video[1])) throw new HttpError(404, 'Không tìm thấy video.');

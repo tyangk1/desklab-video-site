@@ -22,7 +22,7 @@ Roles: Codex writes code and runs all tests. Claude plans, advises and does the 
 1. Server, auth, SQLite schema (videos, posts, stats_snapshots, web_visits, settings, tokens, sync_log), catalog upsert, JSON API, daily backup, Dockerfile.
 2. Posted status on the server (both devices see the same), one-time import of the old localStorage status.
 3. Per post: platform, link, posted date, manual stats entry (views, likes, comments, shares) as dated snapshots.
-4. Umami sync (env `UMAMI_URL`, `UMAMI_USERNAME`, `UMAMI_PASSWORD`, `UMAMI_WEBSITE_ID`): visitors/visits per `utm_content` × `utm_source`, hourly + "Cập nhật" button.
+4. Umami sync — OPTIONAL, hidden unless configured (owner 2026-12-01: personal tool, no Umami) (env `UMAMI_URL`, `UMAMI_USERNAME`, `UMAMI_PASSWORD`, `UMAMI_WEBSITE_ID`): visitors/visits per `utm_content` × `utm_source`, hourly + "Cập nhật" button.
 5. UI tabs: **Video** (current grid + dialog with "Bài đã đăng"), **Thống kê** (KPI cards, sortable per-video table, date range, simple SVG trend), **Kết nối** (status of Umami/Facebook/TikTok with setup steps). CSV export.
 
 ### P2 — Facebook Page (Graph API) — Codex run V2, after the owner creates the Meta app
@@ -39,7 +39,7 @@ Roles: Codex writes code and runs all tests. Claude plans, advises and does the 
 - Weekly summary (best video, views → web visits rate, posting-time heatmap), "đăng tiếp theo" suggestion using results, content calendar.
 
 ## Owner steps (not automatable)
-- P1: set `MANAGER_PASSWORD` and the Umami login env vars in Coolify (Claude shows where).
+- P1: `MANAGER_PASSWORD` in Coolify (owner allowed Claude to generate and set it). No Umami.
 - P2: Meta for Developers account, app (Business type), add the DeskLab Page, set `META_APP_ID` / `META_APP_SECRET` env, add redirect URL `https://desklab-video.yan.io.vn/api/connect/facebook/callback`.
 - P3: TikTok for Developers app, Login Kit + Content Posting API products, redirect URL `https://desklab-video.yan.io.vn/api/connect/tiktok/callback`, verify the URL prefix, `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` env, submit for review.
 

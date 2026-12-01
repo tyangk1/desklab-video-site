@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { openStore } from '../server/lib/db.mjs';
+import { dayWindow, shiftDay, vietnamDay } from '../server/lib/dates.mjs';
 import { trackingLinks } from '../server/lib/links.mjs';
-import { catalog, fixture, login, password } from './fixtures.mjs';
+import { createUmami } from '../server/lib/umami.mjs';
+import { catalog, fakeUmami, fixture, login, password } from './fixtures.mjs';
 
 async function app(t, env) {
   const instance = await fixture(env);
@@ -149,12 +151,15 @@ test('blocks raw and encoded traversal paths outside the media and static roots'
   assert.equal((await fetch(`${base}/server/server.mjs`, { headers: { cookie } })).status, 404);
 });
 
-test('upserts catalog metadata in source order while preserving existing notes and posts', async t => {
+test('migrates V1a data and upserts catalog metadata in source order while preserving notes and posts', async t => {
   const { call, DATA_DIR } = await session(t);
   const data = await (await call('/api/videos')).json();
   assert.deepEqual(data.videos.map(v => v.id), catalog.videos.map(v => v.id));
   await call('/api/videos/00/note', 'PUT', { memo: 'Keep' });
   await call('/api/videos/00/posts', 'POST', { platform: 'facebook' });
+  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  db.exec('DROP TABLE umami_days; DROP TABLE web_visits; DROP TABLE stats_snapshots; DELETE FROM migrations WHERE version = 2');
+  db.close();
   const [first, second] = catalog.videos;
   const store = openStore(DATA_DIR, { videos: [second, { ...first, title: 'Updated title' }] });
   try {
@@ -163,10 +168,13 @@ test('upserts catalog metadata in source order while preserving existing notes a
     assert.equal(rows[1].title, 'Updated title');
     assert.equal(rows[1].memo, 'Keep');
     assert.equal(rows[1].posts[0].platform, 'facebook');
+    assert.equal(store.addStats(rows[1].posts[0].id, {
+      taken_at: '2026-12-01T00:00:00.000Z', views: 1, likes: null, comments: null, shares: null,
+    }).views, 1);
   } finally { store.close(); }
-  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
-  try { assert.deepEqual(db.prepare('SELECT version FROM migrations').all().map(row => row.version), [1]); }
-  finally { db.close(); }
+  const migrated = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2]); }
+  finally { migrated.close(); }
 });
 
 test('creates, lists, updates and deletes multiple posts for the same platform', async t => {
@@ -219,7 +227,7 @@ test('exports UTF-8 BOM CSV with one row per video, posted dates, links and memo
   assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf');
   const rows = bytes.subarray(3).toString('utf8').trimEnd().split('\r\n');
   assert.equal(rows.length, catalog.videos.length + 1);
-  assert.match(rows[1], /^"00".*,"2026-12-01","https:\/\/example\.test\/t","2026-12-03","https:\/\/example\.test\/f","Có ""ghi chú"", mới"$/);
+  assert.match(rows[1], /^"00".*,"2026-12-01","https:\/\/example\.test\/t","2026-12-03","https:\/\/example\.test\/f","Có ""ghi chú"", mới"(?:,""){6}$/);
 });
 
 test('builds case, launch and bio UTM links with platform-specific content values', async t => {
@@ -234,19 +242,23 @@ test('builds case, launch and bio UTM links with platform-specific content value
 });
 
 test('shows connection booleans without leaking configured values', async t => {
-  const { call } = await session(t, { UMAMI_USERNAME: 'private-user', META_APP_ID: 'private-app', TIKTOK_CLIENT_KEY: '' });
+  const { base, call, cookie } = await session(t, { UMAMI_USERNAME: 'private-user', META_APP_ID: 'private-app', TIKTOK_CLIENT_KEY: '' });
   const body = await (await call('/api/connections')).text();
   assert.doesNotMatch(body, /private-/);
-  assert.deepEqual(JSON.parse(body), { umami: { configured: true }, facebook: { configured: true }, tiktok: { configured: false } });
+  const umami = { configured: false, rows: 0, last_sync_at: null, status: 'not_configured', message: null };
+  assert.deepEqual(JSON.parse(body), { umami, facebook: { configured: true }, tiktok: { configured: false } });
+  const sync = await fetch(`${base}/api/sync/umami`, { method: 'POST', headers: { cookie, 'X-DLV': '1' } });
+  assert.deepEqual(await sync.json(), umami);
 });
 
-test('writes daily backups of posts and notes and retains 14 dates', async t => {
+test('writes daily backups of posts, notes and snapshots and retains 14 dates', async t => {
   const { call, DATA_DIR } = await session(t);
   const directory = join(DATA_DIR, 'backups');
   const today = new Date().toISOString().slice(0, 10);
   assert.deepEqual(await readdir(directory), [`${today}.json`]);
   await call('/api/videos/00/note', 'PUT', { memo: 'backup memo' });
-  await call('/api/videos/00/posts', 'POST', { platform: 'facebook' });
+  const post = await (await call('/api/videos/00/posts', 'POST', { platform: 'facebook' })).json();
+  await call(`/api/posts/${post.id}/stats`, 'POST', { views: 12 });
   const store = openStore(DATA_DIR, catalog);
   try {
     for (let offset = 16; offset >= 0; offset--) {
@@ -254,7 +266,165 @@ test('writes daily backups of posts and notes and retains 14 dates', async t => 
     }
   } finally { store.close(); }
   assert.equal((await readdir(directory)).length, 14);
-  const { posts, notes } = JSON.parse(await readFile(join(directory, `${today}.json`), 'utf8'));
+  const { posts, notes, stats_snapshots } = JSON.parse(await readFile(join(directory, `${today}.json`), 'utf8'));
   assert.equal(posts[0].platform, 'facebook');
   assert.equal(notes[0].memo, 'backup memo');
+  assert.equal(stats_snapshots[0].views, 12);
+});
+
+test('validates, creates, lists and deletes manual snapshots and cascades post deletion', async t => {
+  const { call, DATA_DIR } = await session(t);
+  const post = await (await call('/api/videos/02/posts', 'POST', { platform: 'tiktok' })).json();
+  const path = `/api/posts/${post.id}/stats`;
+  assert.equal((await call('/api/posts/999/stats')).status, 404);
+  assert.equal((await call('/api/posts/999/stats', 'POST', { views: 0 })).status, 404);
+  assert.deepEqual(await (await call(path)).json(), []);
+  for (const input of [{}, { views: '1' }, { views: -1 }, { views: 1.5 }, { views: 2 ** 53 },
+    { views: 0, likes: null }, { views: 0, comments: -1 }, { views: 0, shares: 0.5 },
+    { views: 0, taken_at: '' }, { views: 0, taken_at: '2026-02-29' }]) {
+    assert.equal((await call(path, 'POST', input)).status, 400, JSON.stringify(input));
+  }
+  const response = await call(path, 'POST', { views: 60, likes: 0, comments: 3, shares: 2, taken_at: '2026-02-28', source: 'api' });
+  assert.equal(response.status, 201);
+  const snapshot = await response.json();
+  assert.deepEqual(snapshot, { id: snapshot.id, post_id: post.id, taken_at: '2026-02-27T17:00:00.000Z',
+    views: 60, likes: 0, comments: 3, shares: 2, reach: null, extra_json: null, source: 'manual' });
+  const before = Date.now();
+  const latest = await (await call(path, 'POST', { views: 0 })).json();
+  assert.ok(Date.parse(latest.taken_at) >= before);
+  assert.equal(latest.likes, null);
+  assert.deepEqual(await (await call(path)).json(), [latest, snapshot]);
+  assert.equal((await call(`/api/stats/${latest.id}`, 'DELETE', {})).status, 204);
+  assert.equal((await call(`/api/stats/${latest.id}`, 'DELETE', {})).status, 404);
+  assert.deepEqual(await (await call(path)).json(), [snapshot]);
+  assert.equal((await call(`/api/posts/${post.id}`, 'DELETE', {})).status, 204);
+  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  try { assert.equal(db.prepare('SELECT COUNT(*) AS total FROM stats_snapshots').get().total, 0); }
+  finally { db.close(); }
+});
+
+test('aggregates each post’s latest in-range snapshot and attributed web visits by Vietnam calendar day', async t => {
+  const { call, DATA_DIR } = await session(t);
+  const now = vietnamDay(new Date());
+  const oldest = shiftDay(now, -6);
+  const older = shiftDay(now, -7);
+  const historic = shiftDay(now, -95);
+  const addPost = async (video, platform, posted_at = now) => (await call(`/api/videos/${video}/posts`, 'POST', { platform, posted_at })).json();
+  const addStats = (post, views, taken_at, likes) => call(`/api/posts/${post.id}/stats`, 'POST', { views, taken_at, likes });
+  const [tt, repost, fb, old, archived] = await Promise.all([
+    addPost('02', 'tiktok'), addPost('02', 'tiktok', older), addPost('02', 'facebook'), addPost('01', 'facebook'), addPost('03', 'tiktok'),
+  ]);
+  await call(`/api/posts/${archived.id}`, 'PATCH', { status: 'archived' });
+  for (const [post, views, date, likes] of [[tt, 10, oldest, 1], [tt, 80, now, 6], [tt, 100, now, 8], [repost, 40, now, 2],
+    [fb, 60, now, 3], [old, 90, older, 9], [archived, 900, now, 0]]) assert.equal((await addStats(post, views, date, likes)).status, 201);
+  const store = openStore(DATA_DIR, catalog);
+  try {
+    store.saveVisits(oldest, new Map([['tt-02', 2], ['fb-02', 3], ['tt-bio', 4], ['fb-bio', 1], ['newsletter', 99]]), new Date().toISOString());
+    store.saveVisits(older, new Map([['fb-01', 9]]), new Date().toISOString());
+    store.saveVisits(historic, new Map([['tt-02', 5]]), new Date().toISOString());
+    store.saveVisits(now, new Map([['tt-02', 1], ['fb-02', 0]]), new Date().toISOString());
+  } finally { store.close(); }
+  const summary = async range => (await call(`/api/stats/summary?range=${range}`)).json();
+  const week = await summary('7');
+  const title = catalog.videos.find(video => video.id === '02').title;
+  assert.equal(week.posted, true);
+  assert.deepEqual(week.kpis, { tt_views: 140, fb_views: 60, tt_web: 7, fb_web: 4, top_video: { id: '02', title, web: 6 } });
+  assert.deepEqual(week.rows.find(row => row.id === '02'), {
+    id: '02', title, tt_date: now, fb_date: now, tt_views: 140, fb_views: 60, tt_likes: 10, fb_likes: 3,
+    likes: 13, tt_web: 3, fb_web: 3, web_rate: 30,
+  });
+  assert.equal(week.rows.find(row => row.id === '01').fb_views, null);
+  assert.equal(week.rows.find(row => row.id === '03').tt_views, null);
+  assert.equal(week.series.length, 7);
+  assert.deepEqual(week.series[0], { day: oldest, tt: 6, fb: 4 });
+  assert.deepEqual(week.series[1], { day: shiftDay(oldest, 1), tt: null, fb: null });
+  assert.deepEqual(week.series.at(-1), { day: now, tt: 1, fb: 0 });
+  assert.equal((await summary('30')).kpis.fb_views, 150);
+  assert.equal((await summary('90')).kpis.top_video.id, '01');
+  assert.equal((await summary('all')).kpis.top_video.id, '02');
+  assert.equal((await call('/api/stats/summary?range=9')).status, 400);
+  const csv = (await (await call('/api/export.csv')).text()).split('\r\n');
+  assert.match(csv[0], /"tiktok_luot_xem","tiktok_luot_thich","tiktok_luot_vao_web","facebook_luot_xem","facebook_luot_thich","facebook_luot_vao_web"$/);
+  assert.match(csv.find(line => line.startsWith('"02"')), /,"140","10","8","60","3","3"$/);
+});
+
+test('Umami shares concurrent runs, retries 401 once, uses Vietnam day windows and backfills once across restarts', async t => {
+  const retry = 'expired-fake-token';
+  let loginCount = 0;
+  let views = 2;
+  const fake = await fakeUmami(call => {
+    if (call.path === '/api/auth/login') return [200, { token: ++loginCount === 1 ? retry : 'fresh-fake-token' }];
+    if (call.auth === `Bearer ${retry}`) return [401, { error: retry }];
+    return [200, { utm_source: [{ utm: 'tiktok', views: 50 }],
+      utm_content: [{ utm: 'tt-02', views }, { utm: 'fb-02', views: 1 }, { utm: 'newsletter', views: 1 }] }];
+  });
+  t.after(() => fake.close());
+  let store;
+  t.after(() => store?.close());
+  const { DATA_DIR } = await app(t);
+  store = openStore(DATA_DIR, catalog);
+  const now = () => new Date('2026-03-01T17:00:00.000Z');
+  const client = createUmami({ store, env: fake.env, now });
+  const reports = () => fake.calls.filter(call => call.path === '/api/reports/utm');
+  const [result, shared] = await Promise.all([client.sync(), client.sync()]);
+  assert.deepEqual(result, shared);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.rows, 180);
+  assert.equal(reports().length, 61);
+  assert.equal(loginCount, 2);
+  assert.deepEqual(fake.calls[0], { path: '/api/auth/login', method: 'POST', auth: undefined,
+    body: { username: fake.env.UMAMI_USERNAME, password: fake.env.UMAMI_PASSWORD } });
+  assert.deepEqual(reports()[0].body, reports()[1].body);
+  assert.equal(reports()[1].auth, 'Bearer fresh-fake-token');
+  for (const [i, { method, body }] of reports().slice(1).entries()) {
+    assert.equal(method, 'POST');
+    assert.deepEqual(body, { websiteId: 'fa10d8ad-a609-445e-93f2-14ac92d80856', type: 'utm', filters: {},
+      parameters: dayWindow(shiftDay('2026-03-02', i - 59)) });
+  }
+  assert.deepEqual(reports().at(-1).body.parameters, { startDate: '2026-03-01T17:00:00.000Z', endDate: '2026-03-02T16:59:59.999Z' });
+  assert.equal((await client.sync()).rows, 180);
+  assert.equal(loginCount, 2);
+  views = 8;
+  client.stop();
+  const restarted = createUmami({ store, env: fake.env, now });
+  assert.equal((await restarted.sync()).rows, 180);
+  assert.equal(reports().length, 65);
+  assert.equal(loginCount, 3);
+  assert.deepEqual(reports().slice(-2).map(call => call.body.parameters), ['2026-03-01', '2026-03-02'].map(dayWindow));
+  assert.equal(store.visits('2026-02-28', '2026-02-28').find(row => row.utm_content === 'tt-02').views, 2);
+  assert.equal(store.visits('2026-03-02', '2026-03-02').find(row => row.utm_content === 'tt-02').views, 8);
+  assert.ok(store.visits('2026-03-02', '2026-03-02').some(row => row.utm_content === 'newsletter'));
+  restarted.stop();
+});
+
+test('Umami failure logs no secrets, stops after the second 401 and retries the backfill after recovery', async t => {
+  let mode = 'denied';
+  const fake = await fakeUmami(call => {
+    if (call.path === '/api/auth/login') return;
+    if (mode === 'denied') return [401, { error: 'fake-pass fake-token fake-user' }];
+    if (mode === 'malformed') return [200, { utm_content: [{ utm: 'tt-02', views: 'fake-pass' }] }];
+  });
+  t.after(() => fake.close());
+  let store;
+  t.after(() => store?.close());
+  const { DATA_DIR } = await app(t);
+  store = openStore(DATA_DIR, catalog);
+  const client = createUmami({ store, env: fake.env });
+  assert.equal((await client.sync()).status, 'error');
+  assert.equal(fake.calls.length, 4);
+  mode = 'malformed';
+  assert.equal((await client.sync()).status, 'error');
+  mode = 'healthy';
+  assert.equal((await client.sync()).status, 'ok');
+  assert.equal(fake.calls.filter(call => call.path === '/api/reports/utm').length, 63);
+  assert.equal(store.visitCount(), 0);
+  const day = vietnamDay(new Date());
+  assert.equal(store.visitDays(shiftDay(day, -60), day).length, 60);
+  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  try {
+    const logs = db.prepare('SELECT * FROM sync_log ORDER BY id').all();
+    assert.deepEqual(logs.map(row => row.status), ['error', 'error', 'ok']);
+    assert.ok(logs.every(row => row.provider === 'umami' && row.started_at && row.finished_at && row.message.length < 100));
+    assert.doesNotMatch(JSON.stringify(logs), /fake-pass|fake-token|fake-user|127\.0\.0\.1/);
+  } finally { db.close(); client.stop(); }
 });

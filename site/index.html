@@ -51,13 +51,53 @@
 
   <div class="grid" id="grid"></div>
   </section>
-  <section id="statistics" class="panel" aria-label="Thống kê" hidden>
-    Sắp có: lượt xem và lượt vào web theo từng video
+  <section id="statistics" aria-label="Thống kê" hidden>
+    <div class="chips toolbar" role="group" aria-label="Khoảng thời gian" id="stats-ranges">
+      <button class="chip" data-range="7" aria-pressed="false">7 ngày</button>
+      <button class="chip" data-range="30" aria-pressed="true">30 ngày</button>
+      <button class="chip" data-range="90" aria-pressed="false">90 ngày</button>
+      <button class="chip" data-range="all" aria-pressed="false">Tất cả</button>
+    </div>
+    <p id="stats-state" class="note" role="status"></p>
+    <div id="stats-results" hidden>
+      <div class="kpis" id="stats-kpis"></div>
+      <div class="panel chart-panel">
+        <h2>Lượt vào web theo ngày</h2>
+        <div id="stats-chart"></div>
+      </div>
+      <div class="panel">
+        <h2>Số liệu theo video</h2>
+        <div class="table-scroll" role="region" aria-label="Số liệu theo video" tabindex="0">
+          <table class="report-table" aria-label="Số liệu theo video">
+            <thead><tr>
+              <th scope="col" aria-sort="ascending"><button data-sort="id">Số<span aria-hidden="true"> ↑</span></button></th>
+              <th scope="col"><button data-sort="title">Tiêu đề<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="tt_date">Ngày đăng TT<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="fb_date">Ngày đăng FB<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="tt_views">View TT<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="fb_views">View FB<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="likes">Thích (TT+FB)<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="tt_web">Lượt vào web TT<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="fb_web">Lượt vào web FB<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="web_rate">Lượt vào web / 1.000 view<span aria-hidden="true"></span></button></th>
+            </tr></thead>
+            <tbody id="stats-rows"></tbody>
+          </table>
+        </div>
+        <p class="note">TikTok không cho bấm link trong caption, nên lượt vào web từ TikTok chủ yếu tính ở link bio (tt-bio).</p>
+      </div>
+    </div>
   </section>
   <section id="connections" class="connection-grid" aria-label="Kết nối" hidden>
     <article class="panel">
       <h2>Umami</h2><p class="pill" data-connection="umami">Đang kiểm tra…</p>
-      <p>Trong Coolify, đặt mật khẩu quản lý <code>MANAGER_PASSWORD</code> và thông tin Umami <code>UMAMI_URL</code>, <code>UMAMI_USERNAME</code>, <code>UMAMI_PASSWORD</code>, <code>UMAMI_WEBSITE_ID</code>, rồi triển khai lại.</p>
+      <p id="umami-setup">Trong Coolify, đặt <code>UMAMI_USERNAME</code> và <code>UMAMI_PASSWORD</code>, rồi triển khai lại. Có thể đổi máy chủ và website qua <code>UMAMI_URL</code> và <code>UMAMI_WEBSITE_ID</code>.</p>
+      <dl class="connection-details">
+        <dt>Lần đồng bộ gần nhất</dt><dd id="umami-time">—</dd>
+        <dt>Số dòng đã lưu</dt><dd id="umami-rows">—</dd>
+      </dl>
+      <p class="save-state" id="umami-state" role="status"></p>
+      <button class="btn primary" id="umami-sync" type="button" disabled>Đồng bộ ngay</button>
     </article>
     <article class="panel">
       <h2>Facebook</h2><p class="pill" data-connection="facebook">Đang kiểm tra…</p>
@@ -125,6 +165,30 @@
     <label class="check"><input type="checkbox"><span></span></label>
     <label class="lbl">Link bài đăng<input class="field" type="url" placeholder="https://…"></label>
     <label class="lbl">Ngày đăng<input class="field" type="date"></label>
+  </div>
+</template>
+
+<template id="post-stats-template">
+  <div class="post-stats">
+    <p class="post-latest note"></p>
+    <details>
+      <summary>Cập nhật số liệu</summary>
+      <form class="post-stats-form">
+        <fieldset disabled>
+          <label class="lbl">Ngày ghi nhận<input class="field" type="date" name="taken_at" required></label>
+          <label class="lbl">Lượt xem<input class="field" type="number" name="views" min="0" max="9007199254740991" step="1" inputmode="numeric" required></label>
+          <label class="lbl">Lượt thích<input class="field" type="number" name="likes" min="0" max="9007199254740991" step="1" inputmode="numeric"></label>
+          <label class="lbl">Bình luận<input class="field" type="number" name="comments" min="0" max="9007199254740991" step="1" inputmode="numeric"></label>
+          <label class="lbl">Lượt chia sẻ<input class="field" type="number" name="shares" min="0" max="9007199254740991" step="1" inputmode="numeric"></label>
+          <button class="btn primary" type="submit">Lưu số liệu</button>
+        </fieldset>
+      </form>
+    </details>
+    <p class="save-state post-stats-state" role="status"></p>
+    <div class="post-history" hidden>
+      <h3 class="lbl">Lịch sử số liệu</h3>
+      <ul></ul>
+    </div>
   </div>
 </template>
 

@@ -6,6 +6,7 @@ import { createApi } from './lib/api.mjs';
 import { createAuth } from './lib/auth.mjs';
 import { openStore } from './lib/db.mjs';
 import { HttpError, json, readBody, redirect, send, serveFile } from './lib/http.mjs';
+import { createUmami } from './lib/umami.mjs';
 
 const site = fileURLToPath(new URL('../site/', import.meta.url));
 const unavailable = 'Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.';
@@ -32,7 +33,8 @@ export function createApp(env = process.env) {
   const publicBaseUrl = new URL(env.PUBLIC_BASE_URL || 'https://desklab-video.yan.io.vn').origin;
   const store = openStore(dataDir, catalog);
   const auth = createAuth(dataDir, env.MANAGER_PASSWORD, env.NODE_ENV);
-  const api = createApi({ store, built: catalog.built, publicBaseUrl, env });
+  const umami = createUmami({ store, env });
+  const api = createApi({ store, built: catalog.built, publicBaseUrl, env, umami });
 
   let backedUp;
   function dailyBackup() {
@@ -97,7 +99,8 @@ export function createApp(env = process.env) {
       return send(res, status, message);
     }
   });
-  server.on('close', () => { clearInterval(timer); store.close(); });
+  server.once('listening', umami.start);
+  server.on('close', () => { clearInterval(timer); umami.stop(); store.close(); });
   return server;
 }
 

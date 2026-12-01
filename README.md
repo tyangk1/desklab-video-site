@@ -17,11 +17,16 @@ Trên Bash, dùng `MANAGER_PASSWORD='mat-khau-cuc-bo' MEDIA_DIR=./media npm star
 | Biến môi trường | Mặc định hoặc mục đích |
 | --- | --- |
 | `PORT` | `3000` |
-| `DATA_DIR` | `./data` chứa `manager.db`, `secret.key` và bản sao lưu JSON hằng ngày (giữ 14 bản) |
+| `DATA_DIR` | `./data` chứa `manager.db`, `secret.key` và bản sao lưu JSON hằng ngày của bài đăng, ghi chú, số liệu bài đăng (giữ 14 bản) |
 | `MEDIA_DIR` | `./media` chứa video và ảnh bìa |
 | `MANAGER_PASSWORD` | Chủ trang đặt mật khẩu. Khi bỏ trống, trang quản lý trả về HTTP 503. |
 | `PUBLIC_BASE_URL` | `https://desklab-video.yan.io.vn`, dùng để hiển thị URL chuyển hướng cho bước kết nối |
-| `UMAMI_USERNAME`, `META_APP_ID`, `TIKTOK_CLIENT_KEY` | Chỉ dùng để hiển thị trạng thái cấu hình trong mục Kết nối ở phiên bản này |
+| `UMAMI_USERNAME`, `UMAMI_PASSWORD` | Tài khoản Umami có quyền xem báo cáo của website. Để trống một trong hai biến thì không đồng bộ. |
+| `UMAMI_URL` | `https://stats.yan.io.vn` |
+| `UMAMI_WEBSITE_ID` | `fa10d8ad-a609-445e-93f2-14ac92d80856` |
+| `META_APP_ID`, `TIKTOK_CLIENT_KEY` | Hiển thị trạng thái cấu hình trong mục Kết nối |
+
+Umami đồng bộ 60 ngày kể từ lần đầu chạy thành công, rồi tự làm mới hôm nay và hôm qua mỗi giờ. Có thể bấm **Đồng bộ ngay** trong mục **Kết nối**. Mục **Thống kê** cộng số liệu mới nhất của mỗi bài trong khoảng ngày đã chọn theo giờ Việt Nam. CSV dùng toàn bộ lịch sử. Lượt vào từ link bio tính vào tổng của từng nền tảng.
 
 Chạy `node --test` để kiểm tra máy chủ và `node tests/e2e.mjs` để chạy kiểm tra Chromium qua Playwright có sẵn trong `../excel-lab/node_modules`.
 

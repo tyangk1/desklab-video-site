@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { chromium } from '../../excel-lab/node_modules/playwright/index.mjs';
-import { catalog, fixture, password } from './fixtures.mjs';
+import { dayWindow, vietnamDay } from '../server/lib/dates.mjs';
+import { catalog, fakeUmami, fixture, password } from './fixtures.mjs';
 
 const key = 'desklab-video-status-v1';
 const postedUrl = 'https://www.tiktok.com/@desklab/video/123456';
@@ -67,7 +68,14 @@ async function checkViewport(page) {
   assert.equal(overflow, false, '390px viewport has no horizontal overflow');
 }
 
-const app = await fixture({ UMAMI_USERNAME: 'test-user' });
+const sampleDay = vietnamDay(new Date());
+const sampleStart = dayWindow(sampleDay).startDate;
+const fake = await fakeUmami(call => {
+  if (call.body.parameters?.startDate === sampleStart) return [200, {
+    utm_content: [{ utm: 'tt-02', views: 2 }, { utm: 'fb-02', views: 3 }, { utm: 'tt-bio', views: 4 }],
+  }];
+});
+let app;
 let closedApp;
 let browser;
 const errors = [];
@@ -80,6 +88,7 @@ function monitor(page) {
 }
 
 try {
+  app = await fixture(fake.env);
   browser = await chromium.launch();
   await writeMedia(browser, app.MEDIA_DIR);
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -87,6 +96,9 @@ try {
   monitor(page);
   await signIn(page, app.base);
   await checkViewport(page);
+  await page.getByRole('button', { name: 'Thống kê', exact: true }).click();
+  await page.getByText('Chưa có video nào được đánh dấu đã đăng.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Video', exact: true }).click();
 
   await page.evaluate(({ key }) => localStorage.setItem(key, JSON.stringify({ '01': {
     facebook: '2026-12-01T05:00:00.000Z', memo: 'Đã nhập từ trình duyệt', caption: 'Caption cũ',
@@ -122,6 +134,23 @@ try {
   assert.equal(await dialog.getByLabel('Ngày đăng TikTok').inputValue(), '2026-12-02');
   assert.equal(await dialog.getByLabel('Caption (đã gồm hashtag)', { exact: true }).inputValue(), 'Caption đã sửa');
   assert.equal(await dialog.getByLabel('Ghi chú (lượt xem, nhạc đã dùng…)', { exact: true }).inputValue(), 'Ghi chú từ Chromium');
+  await dialog.getByText('Cập nhật số liệu', { exact: true }).click();
+  await dialog.getByLabel('Lượt xem', { exact: true }).fill('200');
+  await dialog.getByRole('button', { name: 'Lưu số liệu', exact: true }).click();
+  await dialog.getByText('Đã lưu số liệu.', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+  await page.locator('.card[data-i="2"]').click();
+  await dialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).check();
+  await dialog.getByText('Cập nhật số liệu', { exact: true }).click();
+  assert.equal(await dialog.getByLabel('Ngày ghi nhận', { exact: true }).inputValue(), sampleDay);
+  await dialog.getByLabel('Lượt xem', { exact: true }).fill('1000');
+  await dialog.getByLabel('Lượt thích', { exact: true }).fill('25');
+  await dialog.getByRole('button', { name: 'Lưu số liệu', exact: true }).click();
+  await dialog.getByText('Đã lưu số liệu.', { exact: true }).waitFor();
+  await dialog.getByText('Lịch sử số liệu', { exact: true }).waitFor();
+  assert.match(await dialog.locator('.post-latest').textContent(), /1\.000 lượt xem · 25 thích/);
+  await checkViewport(page);
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
   const secondContext = await browser.newContext();
@@ -135,11 +164,35 @@ try {
   await second.waitForFunction(() => document.querySelector('video').readyState >= 1);
   await secondDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Thống kê', exact: true }).click();
-  await page.getByText('Sắp có: lượt xem và lượt vào web theo từng video', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Kết nối', exact: true }).click();
   await page.getByText('Đã cấu hình', { exact: true }).waitFor();
   assert.equal(await page.getByText('Chưa cấu hình', { exact: true }).count(), 2);
+  await page.getByRole('button', { name: 'Đồng bộ ngay', exact: true }).click();
+  await page.getByText(/Đã đồng bộ\./).waitFor();
+  assert.equal(await page.locator('#umami-rows').textContent(), '3');
+  assert.notEqual(await page.locator('#umami-time').textContent(), '—');
+  await checkViewport(page);
+
+  await page.getByRole('button', { name: 'Thống kê', exact: true }).click();
+  await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+  await page.getByRole('img', { name: /Lượt vào web từ.*TikTok 6, Facebook 3/ }).waitFor();
+  const dataTable = page.getByRole('table', { name: 'Lượt vào web theo ngày' });
+  assert.deepEqual(await dataTable.getByRole('row').last().locator('th,td').allTextContents(), [sampleDay, '6', '3']);
+  const kpi = label => page.locator('#stats-kpis .stat').filter({ hasText: label }).locator('b').textContent();
+  assert.equal(await kpi('Lượt xem TikTok'), '1.200');
+  assert.equal(await kpi('Lượt vào web từ TikTok'), '6');
+  assert.equal(await kpi('Lượt vào web từ Facebook'), '3');
+  assert.match(await kpi('Video dẫn nhiều lượt vào web nhất'), /^02\./);
+  const report = page.getByRole('table', { name: 'Số liệu theo video' });
+  const rows = report.locator('tbody tr');
+  const row = rows.filter({ has: page.getByRole('cell', { name: '02', exact: true }) });
+  assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4), ['1.000', '—', '25', '2', '3', '5']);
+  const sort = report.getByRole('button', { name: 'View TT', exact: true });
+  await sort.click();
+  assert.equal(await rows.first().getByRole('cell').first().textContent(), '00');
+  await sort.click();
+  assert.equal(await rows.first().getByRole('cell').first().textContent(), '02');
+  assert.equal(await report.getByRole('columnheader', { name: 'View TT' }).getAttribute('aria-sort'), 'descending');
   await checkViewport(page);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.waitForURL(app.base + '/login');
@@ -152,8 +205,9 @@ try {
   await noPassword.getByText('Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.', { exact: true }).waitFor();
   assert.equal(await noPassword.locator('.card').count(), 0);
   await checkViewport(noPassword);
-  console.log('E2E passed: 40 cards, one-time import, server saves across reload and two contexts, bio copy, tabs, logout, 390×844, zero console errors or failed requests in the signed-in flow, and a 503 page without a password.');
+  console.log('E2E passed: manual stats, Umami sync, KPI and chart data, sorting, 390×844 with no horizontal overflow, zero console errors or failed requests, and V1a regression checks.');
 } finally {
   await browser?.close();
-  await Promise.all([app.close(), closedApp?.close()]);
+  await Promise.all([app?.close(), closedApp?.close()]);
+  await fake.close();
 }

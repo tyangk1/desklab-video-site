@@ -1,3 +1,5 @@
+import { formatNumber, setupStatistics, vietnamDay } from './statistics.js';
+
 const $ = id => document.getElementById(id);
 const KEY = 'desklab-video-status-v1';
 const platformNames = { tiktok: 'TikTok', facebook: 'Facebook' };
@@ -145,6 +147,87 @@ function today() {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
 
+function postStats(post) {
+  const section = $('post-stats-template').content.firstElementChild.cloneNode(true);
+  const form = section.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const state = section.querySelector('.post-stats-state');
+  const latest = section.querySelector('.post-latest');
+  const history = section.querySelector('.post-history');
+  const list = history.querySelector('ul');
+  const dateField = form.elements.namedItem('taken_at');
+  dateField.defaultValue = vietnamDay(new Date());
+
+  function status(message, error = false) {
+    state.textContent = message;
+    state.classList.toggle('error', error);
+  }
+
+  function controls(disabled) {
+    fields.disabled = disabled;
+    list.querySelectorAll('button').forEach(button => { button.disabled = disabled; });
+  }
+
+  async function load(message = '') {
+    const snapshots = await api(`posts/${post.id}/stats`);
+    const describe = ({ views, likes, comments, shares }) => `${formatNumber(views)} lượt xem · ${formatNumber(likes)} thích · ${formatNumber(comments)} bình luận · ${formatNumber(shares)} chia sẻ`;
+    latest.textContent = snapshots.length ? `Mới nhất · ${describe(snapshots[0])}` : 'Chưa có số liệu.';
+    history.hidden = !snapshots.length;
+    list.replaceChildren(...snapshots.map(snapshot => {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      const date = vietnamDay(new Date(snapshot.taken_at));
+      label.textContent = `${date} · ${describe(snapshot)}`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = 'Xóa';
+      button.setAttribute('aria-label', `Xóa số liệu ngày ${date}`);
+      button.onclick = () => mutate(async () => {
+        await api(`stats/${snapshot.id}`, 'DELETE', {});
+      }, 'Đã xóa số liệu.');
+      item.append(label, button);
+      return item;
+    }));
+    status(message);
+  }
+
+  async function mutate(write, message) {
+    controls(true);
+    status('Đang lưu số liệu…');
+    try {
+      await write();
+    } catch (error) {
+      controls(false);
+      status(`Không thể lưu thay đổi. ${error.message}`, true);
+      return;
+    }
+    await refresh(message);
+  }
+
+  async function refresh(message) {
+    try { await load(message); }
+    catch (error) { status(`Không thể tải lịch sử số liệu. ${error.message}`, true); }
+    finally { controls(false); }
+  }
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    const data = { taken_at: dateField.value };
+    for (const key of ['views', 'likes', 'comments', 'shares']) {
+      const value = form.elements.namedItem(key).valueAsNumber;
+      if (!Number.isNaN(value)) data[key] = value;
+    }
+    void mutate(async () => {
+      await api(`posts/${post.id}/stats`, 'POST', data);
+      form.reset();
+    }, 'Đã lưu số liệu.');
+  };
+  status('Đang tải số liệu…');
+  void refresh();
+  return section;
+}
+
 function renderPosts(video) {
   const list = $('posts');
   if (!toggles.has(video)) toggles.set(video, new Set());
@@ -189,6 +272,7 @@ function renderPosts(video) {
         });
       };
       if (post) {
+        row.append(postStats(post));
         const update = (field, value) => {
           post[field] = value;
           save(video, `${post.id}:${field}`, () => api(`posts/${post.id}`, 'PATCH', { [field]: value }));
@@ -308,21 +392,69 @@ dialog.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' && current > 0) open(current - 1);
 });
 
+const loadStatistics = setupStatistics(api);
 const tabs = [...document.querySelectorAll('[data-panel]')];
 for (const tab of tabs) tab.onclick = () => {
   for (const button of tabs) {
     button.setAttribute('aria-pressed', String(button === tab));
     $(button.dataset.panel).hidden = button !== tab;
   }
+  if (tab.dataset.panel === 'statistics') void loadStatistics();
+  if (tab.dataset.panel === 'connections') void refreshConnections();
 };
 
-async function loadConnections() {
-  const [me, connections] = await Promise.all([api('me'), api('connections')]);
-  for (const [key, { configured }] of Object.entries(connections)) {
-    const badge = document.querySelector(`[data-connection="${key}"]`);
-    badge.textContent = configured ? 'Đã cấu hình' : 'Chưa cấu hình';
-    badge.classList.toggle('on', configured);
+let umamiTimer;
+let syncingUmami = false;
+const syncStatus = {
+  pending: 'Chưa đồng bộ.', running: 'Đang đồng bộ…', ok: 'Đã đồng bộ.',
+  error: 'Đồng bộ thất bại.', interrupted: 'Đồng bộ bị gián đoạn.',
+};
+
+function renderUmami(umami) {
+  const { configured, last_sync_at, rows, status, message } = umami;
+  $('umami-setup').hidden = configured;
+  $('umami-time').textContent = last_sync_at ? new Date(last_sync_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—';
+  $('umami-rows').textContent = formatNumber(rows);
+  $('umami-state').textContent = configured ? [syncStatus[status], message].filter(Boolean).join(' ') : '';
+  $('umami-state').classList.toggle('error', status === 'error' || status === 'interrupted');
+  $('umami-sync').disabled = !configured || syncingUmami;
+  clearTimeout(umamiTimer);
+  if (status === 'running' && !$('connections').hidden) umamiTimer = setTimeout(refreshConnections, 1500);
+}
+
+async function refreshConnections() {
+  try {
+    const connections = await api('connections');
+    for (const [key, { configured }] of Object.entries(connections)) {
+      const badge = document.querySelector(`[data-connection="${key}"]`);
+      badge.textContent = configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+      badge.classList.toggle('on', configured);
+    }
+    if (!syncingUmami) renderUmami(connections.umami);
+  } catch (error) {
+    pageError(`Không thể tải thông tin kết nối. ${error.message}`);
   }
+}
+
+$('umami-sync').onclick = async () => {
+  syncingUmami = true;
+  $('umami-sync').disabled = true;
+  $('umami-state').textContent = syncStatus.running;
+  $('umami-state').classList.remove('error');
+  try {
+    const result = await api('sync/umami', 'POST', {});
+    syncingUmami = false;
+    renderUmami(result);
+  } catch (error) {
+    syncingUmami = false;
+    $('umami-sync').disabled = false;
+    $('umami-state').textContent = `Không thể đồng bộ Umami. ${error.message}`;
+    $('umami-state').classList.add('error');
+  }
+};
+
+async function loadCallbackUrls() {
+  const me = await api('me');
   for (const key of ['facebook', 'tiktok']) $(`${key}-callback`).textContent = `${me.public_base_url}/api/connect/${key}/callback`;
   $('tiktok-prefix').textContent = `${me.public_base_url}/`;
 }
@@ -351,4 +483,5 @@ function offerImport() {
 
 setVersionButtons();
 api('videos').then(data => { render(data); offerImport(); }).catch(error => pageError(`Không thể tải video. ${error.message}`));
-loadConnections().catch(error => pageError(`Không thể tải thông tin kết nối. ${error.message}`));
+void refreshConnections();
+loadCallbackUrls().catch(error => pageError(`Không thể tải thông tin kết nối. ${error.message}`));
