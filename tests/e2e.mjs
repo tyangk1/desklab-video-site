@@ -254,6 +254,7 @@ try {
   assert.equal(await fbPage.locator('#stats .stat').filter({ hasText: 'Tổng view Facebook' }).locator('b').textContent(), '24.600');
   const fbDialog = fbPage.getByRole('dialog');
   await fbPage.locator('.card[data-i="0"]').click();
+  fbPage.once('dialog', dialog => dialog.accept());
   await fbDialog.getByRole('button', { name: 'Đăng ngay', exact: true }).click();
   await fbDialog.getByText('Reel đã đăng.', { exact: true }).waitFor();
   assert.ok(await fbDialog.getByRole('checkbox', { name: 'Đã đăng Facebook', exact: true }).isChecked());

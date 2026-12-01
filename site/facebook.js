@@ -195,6 +195,9 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (!data?.connected || publishing.has(current.id)) return;
+    const scheduled = new FormData(form).get('mode') === 'scheduled' || submit.textContent === 'Hẹn giờ';
+    const question = scheduled ? `Hẹn giờ đăng Reel công khai lên Page ${data.page.name}?` : `Đăng Reel công khai lên Page ${data.page.name} ngay bây giờ?`;
+    if (!window.confirm(question)) return;
     const video = current;
     const key = `dlv-facebook-${data.page.id}-${video.id}`;
     const requestId = requestKey(key);
