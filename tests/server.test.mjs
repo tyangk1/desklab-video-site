@@ -84,7 +84,7 @@ test('signs in with a correct password, rejects a wrong password and clears the 
   if (process.platform !== 'win32') assert.equal(key.mode & 0o777, 0o600);
 });
 
-test('locks out the first forwarded hop for 15 minutes on the fifth failed login', async t => {
+test('locks out the last forwarded hop (added by our proxy) for 15 minutes on the fifth failed login', async t => {
   const { base } = await app(t);
   const headers = { 'X-Forwarded-For': '192.0.2.1, 192.0.2.2' };
   for (let attempt = 0; attempt < 4; attempt++) assert.equal((await login(base, 'wrong', headers)).status, 401);
@@ -92,8 +92,8 @@ test('locks out the first forwarded hop for 15 minutes on the fifth failed login
   assert.equal(locked.status, 429);
   assert.equal(locked.headers.get('retry-after'), '900');
   assert.match(await locked.text(), /sau 15 phút/);
-  assert.equal((await login(base, password, { 'X-Forwarded-For': '192.0.2.1, 192.0.2.3' })).status, 429);
-  assert.equal((await login(base, password, { 'X-Forwarded-For': '192.0.2.2' })).status, 303);
+  assert.equal((await login(base, password, { 'X-Forwarded-For': '198.51.100.9, 192.0.2.2' })).status, 429);
+  assert.equal((await login(base, password, { 'X-Forwarded-For': '192.0.2.1' })).status, 303);
 });
 
 test('rejects a tampered session cookie', async t => {
