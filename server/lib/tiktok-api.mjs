@@ -30,12 +30,14 @@ export function tiktokApi(env) {
     const headers = {};
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body) headers['Content-Type'] = 'application/json; charset=UTF-8';
+    // TikTok's OAuth endpoints expect exactly this content type (no charset suffix).
+    if (form) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; headers['Cache-Control'] = 'no-cache'; }
     let response, result;
     try {
       response = await fetch(url, {
         method: form || body ? 'POST' : 'GET', headers, redirect: 'error',
         signal: AbortSignal.timeout(15_000),
-        body: form ? new URLSearchParams(form) : body && JSON.stringify(body),
+        body: form ? new URLSearchParams(form).toString() : body && JSON.stringify(body),
       });
       const content = await response.text();
       result = empty && !content ? {} : JSON.parse(content);
