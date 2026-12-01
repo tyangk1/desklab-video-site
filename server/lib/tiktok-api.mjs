@@ -41,7 +41,13 @@ export function tiktokApi(env) {
       result = empty && !content ? {} : JSON.parse(content);
     } catch { throw new TikTokError(undefined, response?.status); }
     const code = typeof result?.error === 'string' ? result.error : result?.error?.code;
-    if (!response.ok || !result || (code && code !== 'ok')) throw new TikTokError(code, response.status);
+    if (!response.ok || !result || (code && code !== 'ok')) {
+      const failure = new TikTokError(code, response.status);
+      const detail = result?.error_description ?? result?.error?.message;
+      failure.detail = typeof detail === 'string' ? detail.slice(0, 160) : undefined;
+      failure.logId = result?.log_id ?? result?.error?.log_id;
+      throw failure;
+    }
     return form ? result : result.data;
   }
 

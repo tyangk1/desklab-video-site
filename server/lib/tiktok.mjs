@@ -178,7 +178,7 @@ export function createTikTok({ store, env, publicBaseUrl, secret, session }) {
       return done('connected');
     } catch (error) {
       // Diagnostic only: step + TikTok error code + HTTP status, never tokens.
-      console.error(`TikTok connect failed at ${step}: ${error?.code ?? 'unknown'} http=${error?.httpStatus ?? ''}`.trim());
+      console.error(`TikTok connect failed at ${step}: ${error?.code ?? 'unknown'} http=${error?.httpStatus ?? ''} ${error?.detail ?? ''} log=${error?.logId ?? ''}`.trim());
       return done('failed');
     }
   }
