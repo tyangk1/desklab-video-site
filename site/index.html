@@ -1,62 +1,67 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Video DeskLab</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/styles/manager.css">
+<link rel="stylesheet" href="/styles/detail.css">
+<link rel="stylesheet" href="/styles/responsive.css">
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>Desk<span>Lab</span> · Video</h1>
-      <p class="sub" id="sub">Xem nhanh, chép caption và đánh dấu video đã đăng.</p>
+<body class="manager">
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Thanh bên">
+    <div class="brand"><span class="brand-icon" data-icon="video"></span><span class="brand-word">DeskLab <span>· Video</span></span></div>
+    <button class="btn icon-btn" id="rail-toggle" type="button" data-icon="menu" aria-label="Mở rộng thanh bên" title="Mở rộng thanh bên" aria-expanded="false" aria-controls="app-nav"></button>
+    <nav id="app-nav" aria-label="Điều hướng chính"></nav>
+    <div class="sidebar-footer">
+      <div id="sidebar-connections" aria-label="Trạng thái kết nối"></div>
     </div>
-    <form action="/logout" method="post"><button class="btn logout" type="submit">Đăng xuất</button></form>
-  </header>
-
-  <nav class="seg tabs" aria-label="Mục quản lý">
-    <button data-panel="videos" aria-controls="videos" aria-pressed="true">Video</button>
-    <button data-panel="statistics" aria-controls="statistics" aria-pressed="false">Thống kê</button>
-    <button data-panel="connections" aria-controls="connections" aria-pressed="false">Kết nối</button>
-  </nav>
-  <p class="error" id="page-error" role="alert" hidden></p>
-
-  <main>
-  <section id="videos" aria-label="Video">
-  <div class="stats" id="stats"></div>
-  <div class="panel import" id="import-banner" hidden>
-    <span>Chuyển trạng thái đã lưu trên trình duyệt này lên máy chủ</span>
-    <button class="btn primary" id="import-local">Chuyển trạng thái</button>
-  </div>
-  <div class="next" id="next" hidden></div>
-
-  <div class="toolbar">
-    <input class="search" id="q" type="search" placeholder="Tìm theo tên, số, hàm (VLOOKUP, SUMIFS…)" aria-label="Tìm video">
-    <div class="chips" role="group" aria-label="Lọc theo trạng thái" id="filters">
-      <button class="chip" data-f="all" aria-pressed="true">Tất cả</button>
-      <button class="chip" data-f="todo" aria-pressed="false">Chưa đăng</button>
-      <button class="chip" data-f="tiktok" aria-pressed="false">Đã đăng TikTok</button>
-      <button class="chip" data-f="facebook" aria-pressed="false">Đã đăng Facebook</button>
-    </div>
-    <div class="seg" role="group" aria-label="Phiên bản âm thanh" id="ver">
-      <button data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button>
-      <button data-v="silent" aria-pressed="false">Không tiếng</button>
-    </div>
-    <select id="video-sort" class="field video-sort" aria-label="Sắp xếp video">
-      <option value="order">Thứ tự</option>
-      <option value="views">Nhiều view nhất</option>
-      <option value="recent">Mới đăng</option>
-      <option value="todo">Chưa đăng trước</option>
-    </select>
-    <a class="btn" id="export" href="/api/export.csv" download>Xuất CSV trạng thái</a>
-  </div>
-
-  <div class="grid" id="grid"></div>
-  </section>
+  </aside>
+  <div class="app-main">
+    <header class="topbar">
+      <div class="mobile-brand brand"><span class="brand-icon" data-icon="video"></span><span class="brand-word">DeskLab <span>· Video</span></span></div>
+      <h1 id="page-title" tabindex="-1">Tổng quan</h1>
+      <div class="header-actions">
+        <div class="global-search"><span data-icon="search"></span><input id="q" type="search" placeholder="Tìm video, hàm Excel…" aria-label="Tìm video"><kbd aria-hidden="true">/</kbd></div>
+        <button class="btn icon-btn" type="button" id="search-toggle" data-icon="search" aria-label="Tìm video" title="Tìm video" aria-expanded="false"></button>
+        <button class="btn primary next-button" id="open-next" type="button" disabled aria-label="Bài tiếp theo" title="Bài tiếp theo"><span data-icon="send"></span><span>Bài tiếp theo</span></button>
+      </div>
+    </header>
+    <main class="content">
+      <p class="error" id="page-error" role="alert" hidden></p>
+      <div class="panel import" id="import-banner" hidden><span>Chuyển trạng thái đã lưu trên trình duyệt này lên máy chủ</span><button class="btn primary" id="import-local" type="button">Chuyển trạng thái</button></div>
+      <section id="overview" aria-label="Tổng quan">
+        <div class="page-intro"><div><h2>Hiệu suất nội dung</h2><p class="sub" id="sub">Đang tải thư viện video…</p></div></div>
+        <div class="stats" id="overview-stats" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+        <div class="overview-layout">
+          <section class="panel overview-queue"><div class="section-heading"><h2>Đăng tiếp theo</h2><button class="btn" type="button" data-unposted>Video chưa đăng</button></div><div id="next"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></section>
+          <section class="panel overview-connect"><div class="section-heading"><h2>Kết nối</h2><button class="btn icon-btn" type="button" data-go="connections" data-icon="right" aria-label="Mở Kết nối" title="Mở Kết nối"></button></div><div id="overview-connections"><div class="skeleton"></div><div class="skeleton"></div></div></section>
+          <section class="panel activity-panel"><div class="section-heading"><h2>Gần đây</h2><button class="btn" type="button" data-go="calendar">Mở lịch đăng</button></div><div id="activity" aria-live="polite"><div class="skeleton"></div></div></section>
+        </div>
+      </section>
+      <section id="videos" aria-label="Video" hidden>
+        <div class="stats" id="stats"></div>
+        <div class="toolbar video-toolbar">
+          <div class="seg filters" role="group" aria-label="Lọc theo trạng thái" id="filters">
+            <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
+            <button type="button" data-f="todo" aria-pressed="false">Chưa đăng</button>
+            <button type="button" data-f="tiktok" aria-pressed="false">Đã đăng TikTok</button>
+            <button type="button" data-f="facebook" aria-pressed="false">Đã đăng Facebook</button>
+          </div>
+          <div class="library-controls">
+            <select id="video-sort" class="field video-sort" aria-label="Sắp xếp video"><option value="order">Thứ tự video</option><option value="views">Nhiều lượt xem nhất</option><option value="recent">Mới đăng</option><option value="todo">Chưa đăng trước</option></select>
+            <div class="seg" role="group" aria-label="Phiên bản âm thanh" id="ver"><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button></div>
+            <a class="btn icon-btn" id="export" href="/api/export.csv" download data-icon="download" aria-label="Xuất CSV trạng thái" title="Xuất CSV trạng thái"></a>
+            <div class="seg view-toggle" role="group" aria-label="Kiểu hiển thị"><button type="button" data-view="list" data-icon="list" aria-label="Danh sách" title="Danh sách" aria-pressed="true"></button><button type="button" data-view="grid" data-icon="grid" aria-label="Lưới" title="Lưới" aria-pressed="false"></button></div>
+          </div>
+        </div>
+        <div class="library" id="library"><div class="list-heading" aria-hidden="true"><span></span><span>#</span><span>Tiêu đề</span><span>Trạng thái</span><span>Lượt xem</span><span>Thích</span><span>Cập nhật</span><span></span></div><div id="grid" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>
+      </section>
+      <section id="calendar" aria-label="Lịch đăng" hidden><div id="calendar-results"></div></section>
   <section id="statistics" aria-label="Thống kê" hidden>
     <div class="chips toolbar" role="group" aria-label="Khoảng thời gian" id="stats-ranges">
       <button class="chip" data-range="7" aria-pressed="false">7 ngày</button>
@@ -65,6 +70,7 @@
       <button class="chip" data-range="all" aria-pressed="false">Tất cả</button>
     </div>
     <p id="stats-state" class="note" role="status"></p>
+    <div class="panel empty" id="stats-empty" hidden><p>Chưa có video nào được đánh dấu đã đăng.</p><button class="btn primary" type="button" data-unposted>Mở video chưa đăng</button></div>
     <div id="stats-results" hidden>
       <div class="kpis" id="stats-kpis"></div>
       <div class="panel chart-panel">
@@ -84,8 +90,8 @@
               <th scope="col"><button data-sort="title">Tiêu đề<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="tt_date">Ngày đăng TT<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="fb_date">Ngày đăng FB<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button data-sort="tt_views">View TT<span aria-hidden="true"></span></button></th>
-              <th scope="col"><button data-sort="fb_views">View FB<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="tt_views">Lượt xem TT<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="fb_views">Lượt xem FB<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="likes">Thích (TT+FB)<span aria-hidden="true"></span></button></th>
               <th scope="col" data-umami hidden><button data-sort="tt_web">Lượt vào web TT<span aria-hidden="true"></span></button></th>
               <th scope="col" data-umami hidden><button data-sort="fb_web">Lượt vào web FB<span aria-hidden="true"></span></button></th>
@@ -100,6 +106,7 @@
       </div>
     </div>
   </section>
+
   <section id="connections" class="connection-grid" aria-label="Kết nối" hidden>
     <article class="panel" id="umami-card" hidden>
       <h2>Umami</h2><p class="pill" data-connection="umami">Đang kiểm tra…</p>
@@ -112,8 +119,8 @@
       <button class="btn primary" id="umami-sync" type="button" disabled>Đồng bộ ngay</button>
     </article>
     <article class="panel" id="facebook-card">
-      <h2>Facebook</h2><p class="pill" data-connection="facebook">Đang kiểm tra…</p>
-      <p id="facebook-setup" hidden>Tạo Trang DeskLab và ứng dụng Business trong Meta for Developers. Thêm Facebook Login for Business và các quyền <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>pages_read_user_content</code>, <code>pages_manage_engagement</code>, <code>read_insights</code>. Thêm URL chuyển hướng <code id="facebook-callback"></code>, rồi đặt <code>META_APP_ID</code> và <code>META_APP_SECRET</code> trong Coolify. Nếu dùng cấu hình đăng nhập riêng, đặt thêm <code>META_LOGIN_CONFIG_ID</code>.</p>
+      <h2><span class="icon-box" data-icon="video"></span>Facebook</h2><p class="pill" data-connection="facebook">Đang kiểm tra…</p>
+      <details class="setup"><summary>Hướng dẫn cài đặt</summary><p id="facebook-setup">Tạo Trang DeskLab và ứng dụng Business trong Meta for Developers. Thêm Facebook Login for Business và các quyền <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>pages_read_user_content</code>, <code>pages_manage_engagement</code>, <code>read_insights</code>. Thêm URL chuyển hướng <code id="facebook-callback"></code>, rồi đặt <code>META_APP_ID</code> và <code>META_APP_SECRET</code> trong Coolify. Nếu dùng cấu hình đăng nhập riêng, đặt thêm <code>META_LOGIN_CONFIG_ID</code>.</p></details>
       <dl class="connection-details" id="facebook-details" hidden>
         <dt>Trang</dt><dd id="facebook-page"></dd>
         <dt>Lần đồng bộ gần nhất</dt><dd id="facebook-time"></dd>
@@ -135,10 +142,10 @@
       </section>
     </article>
     <article class="panel" id="tiktok-card">
-      <h2>TikTok</h2><p class="pill" data-connection="tiktok">Đang kiểm tra…</p>
-      <p id="tiktok-setup">Tạo tài khoản và ứng dụng trong <a href="https://developers.tiktok.com/">TikTok for Developers</a>. Thêm Login Kit và Content Posting API (Upload to TikTok), yêu cầu <code>user.info.basic</code>, <code>video.list</code> và <code>video.upload</code>. Đăng ký URL chuyển hướng <code id="tiktok-callback"></code>. Khai báo trang web tại <code id="tiktok-website"></code> cùng <a href="/privacy">quyền riêng tư</a> và <a href="/terms">điều khoản sử dụng</a>. Đặt <code>TIKTOK_CLIENT_KEY</code> và <code>TIKTOK_CLIENT_SECRET</code> trong Coolify, rồi gửi ứng dụng để xét duyệt.</p>
+      <h2><span class="icon-box" data-icon="send"></span>TikTok</h2><p class="pill" data-connection="tiktok">Đang kiểm tra…</p>
+      <details class="setup"><summary>Hướng dẫn cài đặt</summary><p id="tiktok-setup">Tạo tài khoản và ứng dụng trong <a href="https://developers.tiktok.com/">TikTok for Developers</a>. Thêm Login Kit và Content Posting API (Upload to TikTok), yêu cầu <code>user.info.basic</code>, <code>video.list</code> và <code>video.upload</code>. Đăng ký URL chuyển hướng <code id="tiktok-callback"></code>. Khai báo trang web tại <code id="tiktok-website"></code> cùng <a href="/privacy">quyền riêng tư</a> và <a href="/terms">điều khoản sử dụng</a>. Đặt <code>TIKTOK_CLIENT_KEY</code> và <code>TIKTOK_CLIENT_SECRET</code> trong Coolify, rồi gửi ứng dụng để xét duyệt.</p>
       <p>Xác minh tiền tố <code id="tiktok-prefix"></code> trong Verify domains. Nếu dùng tệp xác minh, đặt tên và nội dung TikTok cung cấp vào <code>TIKTOK_VERIFY_FILE_NAME</code> và <code>TIKTOK_VERIFY_FILE_CONTENT</code>.</p>
-      <p>Sandbox chỉ dùng cho tài khoản thử nghiệm và giới hạn nội dung qua API ở chế độ riêng tư. Quyền đăng công khai qua API cần TikTok kiểm duyệt.</p>
+      <p>Sandbox chỉ dùng cho tài khoản thử nghiệm và giới hạn nội dung qua API ở chế độ riêng tư. Quyền đăng công khai qua API cần TikTok kiểm duyệt.</p></details>
       <label class="check" id="tiktok-verification" hidden><input type="checkbox" id="tiktok-verified"> Đã xác minh tiền tố URL trong TikTok</label>
       <dl class="connection-details" id="tiktok-details" hidden>
         <dt>Tài khoản</dt><dd id="tiktok-account"></dd>
@@ -157,65 +164,38 @@
       </section>
     </article>
   </section>
-  </main>
-</div>
 
+      <form action="/logout" method="post" id="logout-form"><button class="btn logout" type="submit" aria-label="Đăng xuất" title="Đăng xuất"><span data-icon="logout"></span><span>Đăng xuất</span></button></form>
+    </main>
+  </div>
+</div>
 <dialog id="dlg" aria-labelledby="dlg-title">
-  <div class="dlg">
-    <div class="player"><video id="player" controls playsinline preload="metadata"></video></div>
-    <div class="info">
-      <div>
-        <h2 id="dlg-title"></h2>
-        <div class="meta" id="dlg-meta"></div>
-      </div>
-      <div class="row">
-        <div class="seg" role="group" aria-label="Phiên bản trong trình phát" id="dlg-ver">
-          <button data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button>
-          <button data-v="silent" aria-pressed="false">Không tiếng</button>
-        </div>
-        <a class="btn" id="dl" download>Tải file</a>
-      </div>
-      <p class="note warn" id="nosfx" hidden>Video này chưa có bản có tiếng, đang phát bản không tiếng.</p>
-      <div>
-        <label class="lbl" for="cap">Caption (đã gồm hashtag)</label>
-        <textarea id="cap"></textarea>
-        <div class="row" style="margin-top:6px"><button class="btn primary" id="copy-cap">Sao chép caption</button></div>
-      </div>
-      <div class="links">
-        <span class="lbl">Link có UTM (bình luận ghim hoặc bài Facebook)</span>
-        <div class="link"><code id="l-tt"></code><button class="btn" data-copy="l-tt">Chép link TikTok</button></div>
-        <div class="link"><code id="l-fb"></code><button class="btn" data-copy="l-fb">Chép link Facebook</button></div>
-        <div class="row">
-          <button class="btn" data-bio="tiktok">Chép link bio TikTok</button>
-          <button class="btn" data-bio="facebook">Chép link bio Facebook</button>
+  <div class="drawer">
+    <div class="drawer-handle" aria-hidden="true"><span></span></div>
+    <header class="drawer-header"><span id="dlg-number"></span><h2 id="dlg-title"></h2><div class="drawer-nav">
+      <button class="btn icon-btn" id="prev" type="button" aria-label="Video trước" title="Video trước" data-icon="left"></button>
+      <button class="btn icon-btn" id="nxt" type="button" aria-label="Video sau" title="Video sau" data-icon="right"></button>
+      <button class="btn icon-btn close" id="close" type="button" aria-label="Đóng" title="Đóng" autofocus data-icon="close"></button>
+    </div></header>
+    <div class="drawer-scroll">
+      <div class="drawer-hero"><div class="player"><video id="player" controls playsinline preload="metadata" aria-label="Trình phát video"></video></div>
+        <div class="drawer-facts"><dl id="dlg-meta" class="facts"></dl>
+          <div class="seg" role="group" aria-label="Phiên bản trong trình phát" id="dlg-ver"><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button></div>
+          <a class="btn" id="dl" download><span data-icon="download"></span>Tải file</a>
+          <p class="note warn" id="nosfx" hidden>Video này chưa có bản có tiếng. Đang dùng bản không tiếng.</p>
         </div>
       </div>
-      <div class="post-list" id="posts"></div>
-      <section class="publish-panel" id="publish-panel">
-        <h3>Đăng lên Facebook Reels</h3>
-        <p class="note" id="publish-account" role="status"></p>
-        <p class="note" id="publish-status" role="status"></p>
-        <ul class="note" id="publish-scheduled" hidden></ul>
-        <form id="publish-form" hidden>
-          <fieldset>
-            <label class="lbl">Phiên bản<select class="field" name="version">
-              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
-            </select></label>
-            <label class="lbl">Mô tả Reel<textarea name="description"></textarea></label>
-            <label class="lbl">Thời điểm đăng<select class="field" name="mode">
-              <option value="now">Đăng ngay</option><option value="schedule">Hẹn giờ</option>
-            </select></label>
-            <label class="lbl" id="publish-schedule" hidden>Ngày giờ hẹn (giờ Việt Nam)
-              <input class="field" type="datetime-local" name="scheduled_at">
-              <span class="note" id="publish-window"></span>
-            </label>
-            <button class="btn primary" type="submit">Đăng ngay</button>
-          </fieldset>
-        </form>
-      </section>
-      <section class="panel publish-panel">
-        <h3>Gửi vào nháp TikTok</h3>
-        <p class="note">Video vào mục Hộp thư/nháp trong app TikTok; anh mở app, chọn nhạc rồi đăng. Sau khi đăng, dán link bài vào đây để ghép thống kê.</p>
+      <div class="sheet-actions" aria-label="Thao tác nhanh"><button class="btn" type="button" data-sheet="tiktok"><span data-icon="send"></span>Gửi nháp TikTok</button><button class="btn" type="button" data-sheet="facebook"><span data-icon="video"></span>Đăng Facebook</button><button class="btn" type="button" data-sheet="copy"><span data-icon="copy"></span>Sao chép caption</button></div>
+      <div class="drawer-tabs" role="tablist" aria-label="Chi tiết video">
+        <button id="tab-publish" type="button" role="tab" aria-controls="drawer-publish" aria-selected="true">Đăng bài</button>
+        <button id="tab-metrics" type="button" role="tab" aria-controls="drawer-metrics" aria-selected="false" tabindex="-1">Số liệu</button>
+        <button id="tab-notes" type="button" role="tab" aria-controls="drawer-notes" aria-selected="false" tabindex="-1">Ghi chú</button>
+      </div>
+      <section class="drawer-panel" id="drawer-publish" role="tabpanel" aria-labelledby="tab-publish">
+        <div class="publish-grid">
+      <section class="publish-panel">
+        <h3><span data-icon="send"></span>TikTok</h3><div id="tiktok-post-badge"></div>
+        <details class="publish-options"><summary>Cách đăng từ nháp</summary><p class="note">Mở Hộp thư hoặc mục nháp trong TikTok, chọn nhạc rồi đăng. Dán link bài đăng tại đây để ghép số liệu.</p></details>
         <p class="save-state" id="tiktok-draft-reason"></p>
         <form id="tiktok-draft-form">
           <fieldset disabled>
@@ -227,29 +207,55 @@
         </form>
         <p class="save-state" id="tiktok-draft-state" role="status"></p>
         <div id="tiktok-drafts"></div>
+        <div class="post-list" data-posts="tiktok"></div>
       </section>
-      <div>
-        <label class="lbl" for="memo">Ghi chú (lượt xem, nhạc đã dùng…)</label>
-        <textarea id="memo" style="min-height:60px"></textarea>
-      </div>
-      <div class="row">
-        <p class="save-state" id="save-state" role="status"></p>
-        <button class="btn" id="save-retry" type="button" hidden>Lưu lại</button>
-      </div>
-      <div class="row" style="justify-content:space-between">
-        <button class="btn" id="prev">← Video trước</button>
-        <button class="btn" id="nxt">Video sau →</button>
-      </div>
-    </div>
-  </div>
-  <button class="close" id="close" aria-label="Đóng" autofocus>×</button>
-  <div class="toast" id="toast" role="status"></div>
-</dialog>
 
+      <section class="publish-panel" id="publish-panel">
+        <h3><span data-icon="video"></span>Facebook</h3><div id="facebook-post-badge"></div>
+        <p class="note" id="publish-account" role="status"></p>
+        <p class="note" id="publish-status" role="status"></p>
+        <ul class="note" id="publish-scheduled" hidden></ul>
+        <form id="publish-form" hidden>
+          <fieldset>
+            <details class="publish-options"><summary>Tùy chọn Reel</summary><label class="lbl">Phiên bản<select class="field" name="version">
+              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
+            </select></label>
+            <label class="lbl">Mô tả Reel<textarea name="description"></textarea></label></details>
+            <label class="lbl">Thời điểm đăng<select class="field" name="mode">
+              <option value="now">Đăng ngay</option><option value="schedule">Hẹn giờ</option>
+            </select></label>
+            <label class="lbl" id="publish-schedule" hidden>Ngày giờ hẹn (giờ Việt Nam)
+              <input class="field" type="datetime-local" name="scheduled_at">
+              <span class="note" id="publish-window"></span>
+            </label>
+            <button class="btn primary" type="submit">Đăng ngay</button>
+          </fieldset>
+        </form>
+        <div class="post-list" data-posts="facebook"></div>
+      </section>
+
+        </div>
+        <div class="caption"><div class="section-heading"><label class="lbl" for="cap">Caption (đã gồm hashtag)</label><button class="btn" id="copy-cap" type="button"><span data-icon="copy"></span>Sao chép</button></div><textarea id="cap"></textarea></div>
+        <div class="links"><h3>Link theo dõi</h3>
+<div class="link"><span>UTM TikTok</span><code id="l-tt"></code><button class="btn icon-btn" type="button" data-copy="l-tt" data-icon="copy" aria-label="Chép link TikTok" title="Chép link TikTok"></button></div>
+<div class="link"><span>UTM Facebook</span><code id="l-fb"></code><button class="btn icon-btn" type="button" data-copy="l-fb" data-icon="copy" aria-label="Chép link Facebook" title="Chép link Facebook"></button></div>
+<div class="link"><span>Bio TikTok</span><code id="bio-tiktok"></code><button class="btn icon-btn" type="button" data-bio="tiktok" data-icon="copy" aria-label="Chép link bio TikTok" title="Chép link bio TikTok"></button></div>
+<div class="link"><span>Bio Facebook</span><code id="bio-facebook"></code><button class="btn icon-btn" type="button" data-bio="facebook" data-icon="copy" aria-label="Chép link bio Facebook" title="Chép link bio Facebook"></button></div>
+        </div>
+      </section>
+      <section class="drawer-panel" id="drawer-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden><div id="metric-posts"></div></section>
+      <section class="drawer-panel" id="drawer-notes" role="tabpanel" aria-labelledby="tab-notes" hidden><label class="lbl" for="memo">Ghi chú (lượt xem, nhạc đã dùng…)</label><textarea id="memo"></textarea></section>
+    </div>
+    <div class="drawer-footer"><p class="save-state" id="save-state" role="status"></p><button class="btn" id="save-retry" type="button" hidden>Lưu lại</button></div>
+  </div>
+  <div class="toast" id="drawer-toast" role="status"></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
 <template id="post-template">
   <div class="post">
     <label class="check"><input type="checkbox"><span></span></label>
-    <label class="lbl">Link bài đăng<input class="field" type="url" placeholder="https://…"></label>
+    <label class="lbl">Link bài đăng<input class="field" type="url" placeholder="https://…"><span class="field-error error" role="status"></span></label>
+    <a class="post-link" target="_blank" rel="noopener noreferrer" hidden>Mở bài đăng</a>
     <label class="lbl">Ngày đăng<input class="field" type="date"></label>
   </div>
 </template>
@@ -274,7 +280,7 @@
     <p class="save-state post-stats-state" role="status"></p>
     <div class="post-history" hidden>
       <h3 class="lbl">Lịch sử số liệu</h3>
-      <ul></ul>
+      <div class="table-scroll" role="region" aria-label="Lịch sử số liệu" tabindex="0"><table class="history-table"><thead><tr><th scope="col">Ngày</th><th scope="col">Xem</th><th scope="col">Thích</th><th scope="col">Bình luận</th><th scope="col">Chia sẻ</th><th scope="col">Tiếp cận</th><th scope="col"><span class="sr-only">Thao tác</span></th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
 </template>

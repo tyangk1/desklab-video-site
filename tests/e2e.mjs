@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { chromium } from '../../excel-lab/node_modules/playwright/index.mjs';
-import { dayWindow, vietnamDay } from '../server/lib/dates.mjs';
+import { dayWindow, shiftDay, vietnamDay } from '../server/lib/dates.mjs';
+import { fileURLToPath } from 'node:url';
 import { catalog, fakeUmami, fixture, password } from './fixtures.mjs';
 import { fakeFacebook } from './fake-facebook.mjs';
 import { fakeTikTok, remoteVideo, shareUrl } from './fake-tiktok.mjs';
 
 const key = 'desklab-video-status-v1';
 const postedUrl = 'https://www.tiktok.com/@desklab/video/123456';
+const localDate = value => value.split('-').reverse().join('/');
+const nav = (page, name) => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name, exact: true });
+const drawerTab = (dialog, name) => dialog.getByRole('tab', { name, exact: true });
+
+async function loadCovers(page) {
+  await page.locator('#grid .thumb img').evaluateAll(async images => {
+    for (const image of images) image.loading = 'eager';
+    await Promise.all(images.map(image => image.decode()));
+  });
+}
 
 async function writeMedia(browser, directory) {
   const page = await browser.newPage();
@@ -58,6 +69,8 @@ async function signIn(page, base) {
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await page.waitForURL(base + '/');
+  await page.getByRole('heading', { name: 'Tổng quan', exact: true }).waitFor();
+  assert.equal(await nav(page, 'Tổng quan').getAttribute('aria-current'), 'page');
   await page.locator('.card').last().waitFor({ state: 'attached' });
   assert.equal(await page.locator('.card').count(), 40);
 }
@@ -65,9 +78,15 @@ async function signIn(page, base) {
 async function checkViewport(page) {
   const overflow = await page.evaluate(() => {
     const dialog = document.querySelector('dialog[open]');
-    return document.documentElement.scrollWidth > innerWidth || Boolean(dialog && dialog.scrollWidth > dialog.clientWidth);
+    const root = document.documentElement;
+    if (root.scrollWidth <= innerWidth && (!dialog || dialog.scrollWidth <= dialog.clientWidth)) return null;
+    return { viewport: innerWidth, document: root.scrollWidth,
+      drawer: dialog ? [dialog.clientWidth, dialog.scrollWidth] : null,
+      elements: [...document.querySelectorAll('.app-shell *, .drawer *')].filter(element => element.scrollWidth > element.clientWidth + 8 && element.clientWidth > 0).slice(0, 25)
+        .map(element => [element.tagName, element.id, String(element.className), element.clientWidth, element.scrollWidth]),
+    };
   });
-  assert.equal(overflow, false, '390px viewport has no horizontal overflow');
+  assert.equal(overflow, null, `${page.viewportSize()?.width}px viewport has no horizontal overflow: ${JSON.stringify(overflow)}`);
 }
 
 const sampleDay = vietnamDay(new Date());
@@ -88,11 +107,121 @@ const errors = [];
 function monitor(page, base = app.base, allowed = []) {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', error => errors.push(error.message));
-  page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText}`));
+  page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText} (${page.viewportSize()?.width}px, ${page.url()})`));
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
   page.on('request', request => {
     if (![base, ...allowed].some(origin => request.url().startsWith(origin + '/'))) errors.push(`External request: ${request.url()}`);
   });
+}
+
+async function captureScreenshots(browser) {
+  const facebook = await fakeFacebook({ multiple: false, verifyMedia: true });
+  const tiktok = await fakeTikTok({ verifyMedia: true });
+  let screenshotApp;
+  try {
+    screenshotApp = await fixture({ ...facebook.env, ...tiktok.env }, { localPublic: true });
+    await writeMedia(browser, screenshotApp.MEDIA_DIR);
+    const mediaSource = fileURLToPath(new URL('../media-stage/', import.meta.url));
+    await Promise.all(catalog.videos.filter(video => video.cover).map(video => {
+      const relative = video.cover.slice('media/'.length);
+      return copyFile(join(mediaSource, relative), join(screenshotApp.MEDIA_DIR, relative));
+    }));
+
+    const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    monitor(desktop, screenshotApp.base, [facebook.base, tiktok.base]);
+    await signIn(desktop, screenshotApp.base);
+    await nav(desktop, 'Kết nối').click();
+    await desktop.locator('#facebook-connect').click();
+    await desktop.locator('#facebook-page').getByText('DeskLab Page', { exact: true }).waitFor();
+    await desktop.locator('#tiktok-connect').click();
+    await desktop.locator('#tiktok-account').getByText('DeskLab TikTok', { exact: true }).waitFor();
+    await desktop.locator('#tiktok-verified').check();
+    await desktop.locator('#tiktok-state').getByText('Đã lưu xác nhận tiền tố URL.', { exact: true }).waitFor();
+    for (const provider of ['facebook', 'tiktok']) {
+      await desktop.locator(`#${provider}-sync`).click();
+      await desktop.locator(`#${provider}-state`).getByText('Đã đồng bộ.', { exact: true }).waitFor();
+    }
+
+    const post = async (path, data) => {
+      const response = await desktop.request.post(screenshotApp.base + '/api/' + path, {
+        data, headers: { 'X-DLV': '1' },
+      });
+      assert.ok(response.ok(), `Screenshot fixture failed: ${path} ${response.status()}`);
+      return response.json();
+    };
+    for (const [video, platform, views] of [['00', 'tiktok', 12840], ['00', 'facebook', 8100], ['01', 'tiktok', 9460], ['02', 'facebook', 7200]]) {
+      const age = Number(video) + 11;
+      const item = await post(`videos/${video}/posts`, { platform, posted_at: shiftDay(sampleDay, -age) });
+      for (const [daysAgo, scale] of [[10, .54], [7, .67], [4, .8], [1, 1]]) {
+        const count = Math.round(views * scale);
+        await post(`posts/${item.id}/stats`, {
+          taken_at: shiftDay(sampleDay, -daysAgo), views: count,
+          likes: Math.round(count / 27), comments: Math.round(count / 174), shares: Math.round(count / 240),
+        });
+      }
+    }
+
+    const output = fileURLToPath(new URL('../docs/mockups/after/', import.meta.url));
+    await mkdir(output, { recursive: true });
+    const capture = async (page, name) => {
+      await page.evaluate(async () => {
+        const images = [...document.images].filter(image => {
+          const rect = image.getBoundingClientRect();
+          return rect.height && rect.top < innerHeight && rect.bottom > 0;
+        });
+        await Promise.all(images.map(image => image.decode()));
+        const dialog = document.querySelector('dialog[open] video[poster]');
+        if (dialog) {
+          const poster = new Image();
+          poster.src = dialog.poster;
+          await poster.decode();
+        }
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      });
+      await checkViewport(page);
+      await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled' });
+    };
+
+    await desktop.evaluate(() => history.replaceState(null, '', '/'));
+    await desktop.reload();
+    await desktop.locator('.activity-row').first().waitFor();
+    await desktop.getByText('Ghi nhận số liệu', { exact: false }).first().waitFor();
+    await capture(desktop, 'desktop-overview');
+    await nav(desktop, 'Video').click();
+    await desktop.locator('.card').first().waitFor();
+    await loadCovers(desktop);
+    await capture(desktop, 'desktop-video-list');
+    const drawer = desktop.getByRole('dialog');
+    await desktop.locator('.card[data-i="2"]').click();
+    await drawer.getByRole('button', { name: 'Đăng ngay', exact: true }).waitFor();
+    await capture(desktop, 'desktop-drawer-dang-bai');
+    await desktop.keyboard.press('Escape');
+    await desktop.locator('.card[data-i="0"]').click();
+    await drawerTab(drawer, 'Số liệu').click();
+    await drawer.getByText('Lịch sử số liệu', { exact: true }).first().waitFor();
+    await capture(desktop, 'desktop-drawer-so-lieu');
+    await desktop.keyboard.press('Escape');
+    await nav(desktop, 'Thống kê').click();
+    await desktop.getByRole('img', { name: /^Lượt xem từ/ }).waitFor();
+    await capture(desktop, 'desktop-thong-ke');
+    await nav(desktop, 'Kết nối').click();
+    await desktop.locator('#tiktok-card').getByText('DeskLab TikTok', { exact: true }).waitFor();
+    await capture(desktop, 'desktop-ket-noi');
+
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', isMobile: true, hasTouch: true });
+    monitor(phone, screenshotApp.base);
+    await signIn(phone, screenshotApp.base);
+    await nav(phone, 'Video').click();
+    await loadCovers(phone);
+    await capture(phone, 'mobile-video-list');
+    await phone.locator('.card[data-i="2"]').click();
+    await phone.getByRole('dialog').getByRole('button', { name: 'Đăng ngay', exact: true }).waitFor();
+    await capture(phone, 'mobile-sheet');
+    await Promise.all([desktop.close(), phone.close()]);
+  } finally {
+    await screenshotApp?.close();
+    await Promise.all([facebook.close(), tiktok.close()]);
+  }
 }
 
 try {
@@ -104,13 +233,20 @@ try {
   monitor(page);
   await signIn(page, app.base);
   await checkViewport(page);
+  assert.equal(await page.locator('#app-nav').evaluate(element => getComputedStyle(element).position), 'fixed');
+  assert.equal(await page.locator('#app-nav button').count(), 5);
+  assert.ok(await nav(page, 'Video').evaluate(element => element.getBoundingClientRect().height >= 44));
+  await nav(page, 'Lịch đăng').click();
+  await page.getByText('Chưa có bài đăng, lịch hẹn hoặc bản nháp.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Kết nối', exact: true }).click();
   await page.locator('#tiktok-card').getByText('Chưa cấu hình', { exact: true }).waitFor();
+  await page.locator('#tiktok-card summary').click();
   await page.locator('#tiktok-prefix').filter({ hasText: /\/media\/$/ }).waitFor();
   await checkViewport(page);
   await page.getByRole('button', { name: 'Thống kê', exact: true }).click();
   await page.getByText('Chưa có video nào được đánh dấu đã đăng.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Video', exact: true }).click();
+  await loadCovers(page);
 
   await page.evaluate(({ key }) => localStorage.setItem(key, JSON.stringify({ '01': {
     facebook: '2026-12-01T05:00:00.000Z', memo: 'Đã nhập từ trình duyệt', caption: 'Caption cũ',
@@ -121,31 +257,39 @@ try {
   await page.getByRole('button', { name: 'Chuyển trạng thái', exact: true }).click();
   await banner.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
-  await page.locator('.card[data-i="1"]').getByText('Facebook ✓', { exact: true }).waitFor();
+  await nav(page, 'Video').click();
+  await page.locator('.card[data-i="1"] .pill.on').getByText('Facebook', { exact: true }).waitFor();
 
   const firstCard = page.locator('.card[data-i="0"]');
   const dialog = page.getByRole('dialog');
   await firstCard.click();
+  assert.ok(await dialog.locator('.drawer-handle').isVisible());
   await checkViewport(page);
   await page.waitForFunction(() => document.querySelector('video').readyState >= 1);
   await dialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).check();
   await dialog.getByRole('textbox', { name: 'Link bài đăng TikTok' }).fill(postedUrl);
   await dialog.getByLabel('Ngày đăng TikTok').fill('2026-12-02');
   await dialog.getByLabel('Caption (đã gồm hashtag)', { exact: true }).fill('Caption đã sửa');
+  await drawerTab(dialog, 'Ghi chú').click();
   await dialog.getByLabel('Ghi chú (lượt xem, nhạc đã dùng…)', { exact: true }).fill('Ghi chú từ Chromium');
   await dialog.getByText('Đã lưu', { exact: true }).waitFor();
+  await drawerTab(dialog, 'Đăng bài').click();
   await dialog.getByRole('button', { name: 'Chép link bio TikTok', exact: true }).click();
   await dialog.getByText('Đã chép link bio', { exact: true }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /utm_content=tt-bio$/);
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await loadCovers(page);
   await page.reload();
-  await firstCard.getByText('TikTok ✓', { exact: true }).waitFor();
+  await nav(page, 'Video').click();
+  await firstCard.locator('.pill.on').getByText('TikTok', { exact: true }).waitFor();
   assert.equal(await banner.isVisible(), false);
   await firstCard.click();
   assert.equal(await dialog.getByRole('textbox', { name: 'Link bài đăng TikTok' }).inputValue(), postedUrl);
   assert.equal(await dialog.getByLabel('Ngày đăng TikTok').inputValue(), '2026-12-02');
   assert.equal(await dialog.getByLabel('Caption (đã gồm hashtag)', { exact: true }).inputValue(), 'Caption đã sửa');
+  await drawerTab(dialog, 'Ghi chú').click();
   assert.equal(await dialog.getByLabel('Ghi chú (lượt xem, nhạc đã dùng…)', { exact: true }).inputValue(), 'Ghi chú từ Chromium');
+  await drawerTab(dialog, 'Số liệu').click();
   await dialog.getByText('Cập nhật số liệu', { exact: true }).click();
   await dialog.getByLabel('Lượt xem', { exact: true }).fill('200');
   await dialog.getByRole('button', { name: 'Lưu số liệu', exact: true }).click();
@@ -155,6 +299,8 @@ try {
 
   await page.locator('.card[data-i="2"]').click();
   await dialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).check();
+  await dialog.getByText('Đã lưu', { exact: true }).waitFor();
+  await drawerTab(dialog, 'Số liệu').click();
   await dialog.getByText('Cập nhật số liệu', { exact: true }).click();
   assert.equal(await dialog.getByLabel('Ngày ghi nhận', { exact: true }).inputValue(), sampleDay);
   await dialog.getByLabel('Lượt xem', { exact: true }).fill('1000');
@@ -166,20 +312,65 @@ try {
   await checkViewport(page);
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-  const secondContext = await browser.newContext();
+  const secondContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const second = await secondContext.newPage();
   monitor(second);
   await signIn(second, app.base);
+  await checkViewport(second);
+  assert.ok(await second.locator('.sidebar').isVisible());
+  assert.equal(await second.locator('.sidebar').evaluate(sidebar => sidebar.getBoundingClientRect().width), 232);
+  for (const name of ['Video', 'Lịch đăng', 'Thống kê', 'Kết nối', 'Tổng quan']) {
+    await nav(second, name).click();
+    await second.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
+    assert.equal(await nav(second, name).getAttribute('aria-current'), 'page');
+    await checkViewport(second);
+  }
+  await second.keyboard.press('/');
+  assert.equal(await second.locator('#q:focus').count(), 1);
+  await second.locator('#q').fill('VLOOKUP');
+  await second.getByRole('heading', { name: 'Video', exact: true, level: 1 }).waitFor();
+  assert.ok(await second.locator('.card').count() < 40);
+  await second.locator('#q').fill('');
+  await second.getByRole('button', { name: 'Lưới', exact: true }).click();
+  assert.equal(await second.locator('#library').getAttribute('data-view'), 'grid');
+  await loadCovers(second);
+  await second.reload();
+  await nav(second, 'Video').click();
+  await second.locator('#library[data-view="grid"] .card').first().waitFor();
+  await second.getByRole('button', { name: 'Danh sách', exact: true }).click();
+  assert.equal(await second.locator('#library').getAttribute('data-view'), 'list');
+  assert.ok(await second.locator('.list-heading').isVisible());
   const secondDialog = second.getByRole('dialog');
-  await second.locator('.card[data-i="0"]').click();
+  await second.locator('.card[data-i="0"]').focus();
+  await second.keyboard.press('ArrowDown');
+  assert.equal(await second.locator('.card:focus').getAttribute('data-i'), '1');
+  await second.keyboard.press('ArrowUp');
+  assert.equal(await second.locator('.card:focus').getAttribute('data-i'), '0');
+  await second.keyboard.press('Enter');
   assert.ok(await secondDialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).isChecked());
   assert.equal(await secondDialog.getByRole('textbox', { name: 'Link bài đăng TikTok' }).inputValue(), postedUrl);
   await second.waitForFunction(() => document.querySelector('video').readyState >= 1);
-  await secondDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+  assert.equal(await second.locator('video').evaluate(video => video.paused), true);
+  await checkViewport(second);
+  await second.locator('#nxt').focus();
+  await second.keyboard.press('Shift+Tab');
+  assert.equal(await second.locator('[data-bio="facebook"]:focus').count(), 1);
+  await second.keyboard.press('Tab');
+  assert.equal(await second.locator('#nxt:focus').count(), 1);
+  await second.keyboard.press('Escape');
+  await secondDialog.waitFor({ state: 'hidden' });
+  await second.locator('.card[data-i="0"]:focus').waitFor();
+  await second.setViewportSize({ width: 768, height: 900 });
+  assert.equal(await second.locator('.sidebar').evaluate(sidebar => sidebar.getBoundingClientRect().width), 64);
+  await second.getByRole('button', { name: 'Mở rộng thanh bên', exact: true }).click();
+  assert.equal(await second.locator('.sidebar').evaluate(sidebar => sidebar.getBoundingClientRect().width), 176);
+  await checkViewport(second);
+  await second.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByRole('button', { name: 'Kết nối', exact: true }).click();
   await page.getByText('Đã cấu hình', { exact: true }).waitFor();
   await page.locator('#facebook-card').getByText('Chưa cấu hình', { exact: true }).waitFor();
+  await page.locator('#facebook-card summary').click();
   assert.ok(await page.locator('#facebook-callback').isVisible());
   assert.equal(await page.locator('.connection-grid .pill').filter({ hasText: /^Chưa cấu hình$/ }).count(), 2);
   await page.getByRole('button', { name: 'Đồng bộ ngay', exact: true }).click();
@@ -192,7 +383,7 @@ try {
   await page.getByRole('button', { name: '7 ngày', exact: true }).click();
   await page.getByRole('img', { name: /Lượt vào web từ.*TikTok 6, Facebook 3/ }).waitFor();
   const dataTable = page.getByRole('table', { name: 'Lượt vào web theo ngày' });
-  assert.deepEqual(await dataTable.getByRole('row').last().locator('th,td').allTextContents(), [sampleDay, '6', '3']);
+  assert.deepEqual(await dataTable.getByRole('row').last().locator('th,td').allTextContents(), [localDate(sampleDay), '6', '3']);
   const kpi = label => page.locator('#stats-kpis .stat').filter({ hasText: label }).locator('b').textContent();
   assert.equal(await kpi('Lượt xem TikTok'), '1.200');
   assert.equal(await kpi('Lượt vào web từ TikTok'), '6');
@@ -202,13 +393,14 @@ try {
   const rows = report.locator('tbody tr');
   const row = rows.filter({ has: page.getByRole('cell', { name: '02', exact: true }) });
   assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4), ['1.000', '—', '25', '2', '3', '5', '—', '—']);
-  const sort = report.getByRole('button', { name: 'View TT', exact: true });
+  const sort = report.getByRole('button', { name: 'Lượt xem TT', exact: true });
   await sort.click();
   assert.equal(await rows.first().getByRole('cell').first().textContent(), '00');
   await sort.click();
   assert.equal(await rows.first().getByRole('cell').first().textContent(), '02');
-  assert.equal(await report.getByRole('columnheader', { name: 'View TT' }).getAttribute('aria-sort'), 'descending');
+  assert.equal(await report.getByRole('columnheader', { name: 'Lượt xem TT' }).getAttribute('aria-sort'), 'descending');
   await checkViewport(page);
+  await nav(page, 'Kết nối').click();
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.waitForURL(app.base + '/login');
 
@@ -248,10 +440,12 @@ try {
   assert.equal(await fbPage.getByText('Lượt vào web từ Facebook', { exact: true }).isVisible(), false);
   await checkViewport(fbPage);
   await tab('Video').click();
+  await loadCovers(fbPage);
   await fbPage.getByLabel('Sắp xếp video').selectOption('views');
   assert.equal(await fbPage.locator('.card').first().getAttribute('data-i'), '2');
-  await fbPage.locator('.card[data-i="2"]').getByText(/12,3 N view · 32 thích/).waitFor();
-  assert.equal(await fbPage.locator('#stats .stat').filter({ hasText: 'Tổng view Facebook' }).locator('b').textContent(), '24.600');
+  assert.equal(await fbPage.locator('.card[data-i="2"] .video-views').textContent(), '12,3 N');
+  assert.equal(await fbPage.locator('.card[data-i="2"] .video-likes').textContent(), '32');
+  assert.equal(await fbPage.locator('#stats .stat').filter({ hasText: 'Lượt xem Facebook' }).locator('b').textContent(), '24.600');
   const fbDialog = fbPage.getByRole('dialog');
   await fbPage.locator('.card[data-i="0"]').click();
   fbPage.once('dialog', dialog => dialog.accept());
@@ -262,6 +456,18 @@ try {
   assert.ok(graph.calls.some(call => call.query.fields === 'status'));
   await checkViewport(fbPage);
   await fbDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await fbPage.locator('.card[data-i="1"]').click();
+  await fbDialog.getByLabel('Thời điểm đăng').selectOption('schedule');
+  const scheduledDay = shiftDay(sampleDay, 1);
+  await fbDialog.locator('[name="scheduled_at"]').fill(scheduledDay + 'T12:00');
+  await fbDialog.locator('#publish-schedule .date-value').getByText(localDate(scheduledDay) + ' · 12:00', { exact: true }).waitFor();
+  fbPage.once('dialog', dialog => dialog.accept());
+  await fbDialog.getByText('Đã hẹn giờ', { exact: true }).waitFor({ state: 'hidden' });
+  await fbDialog.getByRole('button', { name: 'Hẹn giờ', exact: true }).click();
+  await fbDialog.getByText('Đã hẹn giờ', { exact: true }).waitFor();
+  await fbDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await nav(fbPage, 'Lịch đăng').click();
+  await fbPage.locator('.calendar-day').filter({ hasText: localDate(scheduledDay) }).getByText('Đã hẹn giờ', { exact: true }).waitFor();
   await tab('Kết nối').click();
   await fbCard.getByRole('button', { name: 'Ngắt kết nối' }).click();
   await fbCard.getByText('Chưa kết nối', { exact: true }).waitFor();
@@ -283,6 +489,7 @@ try {
   const openDraft = () => ttPage.locator('.card[data-i="0"]').click();
   const closeDraft = () => ttDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
   const sendDraft = ttDialog.getByRole('button', { name: 'Gửi vào nháp TikTok', exact: true });
+  await ttTab('Video').click();
   await openDraft();
   await ttDialog.getByText('Chưa kết nối', { exact: true }).waitFor();
   assert.ok(await sendDraft.isDisabled());
@@ -317,6 +524,9 @@ try {
   assert.equal(await ttDialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).isChecked(), false);
   await checkViewport(ttPage);
   await closeDraft();
+  await nav(ttPage, 'Lịch đăng').click();
+  await ttPage.locator('.calendar-row').getByText('Bản nháp', { exact: true }).waitFor();
+  await loadCovers(ttPage);
   await ttPage.reload();
   await ttTab('Video').click();
   await openDraft();
@@ -337,6 +547,7 @@ try {
   await ttCard.getByText('Chưa kết nối', { exact: true }).waitFor();
   assert.equal(tiktokApi.calls.filter(call => call.path.endsWith('/init/')).length, 1);
   assert.equal(tiktokApi.calls.filter(call => call.path.endsWith('/status/fetch/')).length, 2);
+  if (process.argv.includes('--screenshots')) await captureScreenshots(browser);
   assert.deepEqual(errors, []);
 
   closedApp = await fixture({ MANAGER_PASSWORD: undefined });
@@ -346,7 +557,7 @@ try {
   await noPassword.getByText('Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.', { exact: true }).waitFor();
   assert.equal(await noPassword.locator('.card').count(), 0);
   await checkViewport(noPassword);
-  console.log('E2E passed: V1/V2 regressions, TikTok OAuth, stats and matching, draft upload and link, configuration states, 390×844 without overflow, and zero console errors.');
+  console.log('E2E passed: legacy workflows, sidebar and mobile navigation, keyboard and drawer focus, persisted list/grid, publishing calendar, no horizontal overflow at 390×844 and 1440×900, and zero console errors.');
 } finally {
   await browser?.close();
   await Promise.all([app?.close(), closedApp?.close(), facebookApp?.close(), tiktokApp?.close()]);

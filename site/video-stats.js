@@ -1,8 +1,8 @@
 import { formatNumber } from './statistics.js';
+import { icon, sum } from './ui.js';
 
 const compactNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 const signed = value => `${value >= 0 ? '+' : '−'}${formatNumber(Math.abs(value))}`;
-const platforms = { tiktok: 'TikTok', facebook: 'Facebook' };
 
 export function compact(value) {
   if (value == null || value < 1000) return formatNumber(value);
@@ -12,23 +12,19 @@ export function compact(value) {
 }
 
 export function videoKpis({ kpis, week }, total) {
-  const labels = { tt_views: 'Tổng view TikTok', fb_views: 'Tổng view Facebook', likes: 'Lượt thích',
-    comments: 'Bình luận', shares: 'Chia sẻ', posted: 'Video đã đăng / tổng' };
-  return Object.entries(labels).map(([key, label]) => {
-    const value = key === 'posted' ? `${kpis.posted}/${total}` : formatNumber(kpis[key]);
-    const change = week[key];
-    return `<div class="stat"><small>${label}</small><b>${value}</b>${change == null ? '' :
-      `<small class="stat-delta">${signed(change)} so với 7 ngày trước</small>`}</div>`;
-  }).join('');
-}
-
-export function platformChips(row) {
-  return Object.entries(platforms).filter(([key]) => row?.[key].posted).map(([key, platform]) => {
-    const { views, likes, delta } = row[key];
-    const change = delta ? `<span class="stat-delta" title="So với lần ghi nhận trước">${delta > 0 ? '↑' : '↓'} ${compact(Math.abs(delta))}</span>` : '';
-    const numbers = views == null ? 'Chưa có số liệu' : `${compact(views)} view · ${compact(likes)} thích ${change}`;
-    return `<span class="pill card-stat">${platform} · ${numbers}</span>`;
-  }).join('');
+  const engagement = ['comments', 'shares'];
+  const hasEngagementBaseline = engagement.every(key => kpis[key] == null || week[key] != null);
+  return [
+    ['Lượt xem TikTok', formatNumber(kpis.tt_views), week.tt_views, 'send'],
+    ['Lượt xem Facebook', formatNumber(kpis.fb_views), week.fb_views, 'video'],
+    ['Lượt thích', formatNumber(kpis.likes), week.likes, 'heart'],
+    ['Bình luận + chia sẻ', formatNumber(sum(kpis.comments, kpis.shares)), hasEngagementBaseline ? sum(week.comments, week.shares) : null, 'message'],
+    ['Đã đăng', `${kpis.posted}/${total}`, week.posted, 'check'],
+  ].map(([label, value, change, symbol]) => `<div class="stat">
+    <span class="icon-box">${icon(symbol)}</span><div class="stat-main"><small>${label}</small><b>${value}</b></div>
+    ${symbol === 'check' && total ? `<progress value="${kpis.posted}" max="${total}" aria-label="Tiến độ đăng"></progress>` : ''}
+    ${change == null ? '' : `<small class="stat-delta">${signed(change)} so với 7 ngày trước</small>`}
+  </div>`).join('');
 }
 
 export function sparkline(snapshots) {

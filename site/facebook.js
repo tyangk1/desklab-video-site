@@ -1,6 +1,6 @@
+import { setBusy, showInputDate, timeLabel as time } from './ui.js';
+
 const $ = id => document.getElementById(id);
-const localTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
-const time = value => localTime.format(new Date(value));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const callbackMessages = {
   state: 'Phiên kết nối đã hết hạn hoặc đã được dùng. Vui lòng thử lại.',
@@ -22,7 +22,7 @@ function option(value, label) {
   return new Option(label, value);
 }
 
-export function setupFacebook(api, { videos, reload, updatePost }) {
+export function setupFacebook(api, { videos, reload, updatePost, renderConnection, toast }) {
   const form = $('publish-form');
   const fields = form.querySelector('fieldset');
   const submit = form.querySelector('button');
@@ -87,26 +87,26 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
     const badge = document.querySelector('[data-connection="facebook"]');
     badge.textContent = !configured ? 'Chưa cấu hình' : needsReconnect ? 'Cần kết nối lại' : connected ? 'Đã kết nối' : 'Chưa kết nối';
     badge.classList.toggle('on', connected);
-    $('facebook-setup').hidden = configured;
     $('facebook-picker').hidden = !pages.length;
-    $('facebook-picker').querySelector('button').disabled = busy;
+    setBusy($('facebook-picker').querySelector('button'), busy);
     const activeOption = $('facebook-pages').value;
     $('facebook-pages').replaceChildren(...pages.map(page => option(page.id, page.name)));
     if (pages.some(page => page.id === activeOption)) $('facebook-pages').value = activeOption;
     $('facebook-connect').hidden = !configured || connected || Boolean(pages.length);
     $('facebook-connect').textContent = needsReconnect ? 'Kết nối lại Facebook' : 'Kết nối Facebook';
-    $('facebook-details').hidden = !page;
-    $('facebook-page').textContent = page?.name ?? '';
+    $('facebook-details').hidden = false;
+    $('facebook-page').textContent = page?.name ?? '—';
     $('facebook-time').textContent = state.last_sync_at ? time(state.last_sync_at) : 'Chưa đồng bộ';
-    $('facebook-quota').textContent = `${state.publish_count}/${state.publish_limit}`;
+    $('facebook-quota').textContent = page ? `${state.publish_count}/${state.publish_limit}` : '—';
     $('facebook-sync').hidden = !connected;
-    $('facebook-sync').disabled = busy || syncStatus === 'running';
+    setBusy($('facebook-sync'), busy || syncStatus === 'running');
     $('facebook-disconnect').hidden = !page && !pages.length;
     $('facebook-disconnect').disabled = busy;
     const fallback = syncStatus === 'ok' ? 'Đã đồng bộ.' : syncStatus === 'running' ? 'Đang đồng bộ…' : state.sync_message;
     setState('facebook-state', feedback?.text ?? fallback, feedback?.error ?? syncStatus === 'error');
     renderReels(unmatched);
     if (current) renderPublish();
+    renderConnection('facebook', state, busy);
   }
 
   async function action(endpoint, body, success, refresh = false) {
@@ -124,6 +124,7 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
     } finally {
       busy = false;
       render(data);
+      if (endpoint === 'sync/facebook') toast(feedback?.error ? 'Không thể đồng bộ Facebook.' : 'Đã đồng bộ Facebook.');
     }
   }
 
@@ -140,6 +141,7 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
       !data?.configured ? 'Chưa cấu hình' : data.needs_reconnect ? 'Cần kết nối lại' : 'Chưa kết nối';
     form.hidden = !enabled;
     fields.disabled = !enabled || publishing.has(current.id);
+    setBusy(submit, publishing.has(current.id));
     const message = messages.get(current.id);
     const post = current.posts.find(post => post.platform === 'facebook' && post.processing_status);
     const saved = post?.status === 'scheduled' ? `Hẹn giờ ${time(post.scheduled_at)}. ` : '';
@@ -156,6 +158,7 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
     const scheduling = mode.value === 'schedule';
     $('publish-schedule').hidden = !scheduling;
     schedule.required = scheduling;
+    if (scheduling) showInputDate(schedule);
     $('publish-window').textContent = enabled ? `Sau hơn ${data.schedule_min_minutes} phút, trong vòng ${data.schedule_max_days} ngày.` : '';
     submit.textContent = scheduling ? 'Hẹn giờ' : 'Đăng ngay';
   }
@@ -195,7 +198,7 @@ export function setupFacebook(api, { videos, reload, updatePost }) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (!data?.connected || publishing.has(current.id)) return;
-    const scheduled = new FormData(form).get('mode') === 'scheduled' || submit.textContent === 'Hẹn giờ';
+    const scheduled = mode.value === 'schedule';
     const question = scheduled ? `Hẹn giờ đăng Reel công khai lên Page ${data.page.name}?` : `Đăng Reel công khai lên Page ${data.page.name} ngay bây giờ?`;
     if (!window.confirm(question)) return;
     const video = current;

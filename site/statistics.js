@@ -1,9 +1,8 @@
+import { dateLabel, sum } from './ui.js';
+
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
-const vnDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
-export const vietnamDay = date => vnDay.format(date);
 export const formatNumber = value => value == null ? '—' : number.format(value);
-const shortDate = day => day.split('-').slice(1).reverse().join('/');
 
 function renderChart(chart, series, kpis, web) {
   const label = web ? 'Lượt vào web' : 'Lượt xem';
@@ -18,7 +17,7 @@ function renderChart(chart, series, kpis, web) {
   const y = value => bottom - (value / (4 * step)) * (bottom - top);
   const xTicks = [...new Set([0, Math.floor((series.length - 1) / 2), series.length - 1])];
   const { tt, fb } = series.at(-1);
-  const summary = `${label} từ ${series[0].day} đến ${series.at(-1).day}. TikTok ${formatNumber(web ? kpis.tt_web : tt)}, Facebook ${formatNumber(web ? kpis.fb_web : fb)}.`;
+  const summary = `${label} từ ${dateLabel(series[0].day)} đến ${dateLabel(series.at(-1).day)}. TikTok ${formatNumber(web ? kpis.tt_web : tt)}, Facebook ${formatNumber(web ? kpis.fb_web : fb)}.`;
   const lines = ['tt', 'fb'].map(key => {
     let path = '';
     const dots = [];
@@ -36,20 +35,21 @@ function renderChart(chart, series, kpis, web) {
     ${Array.from({ length: 5 }, (_, i) => `<line x1="${left}" x2="${right}" y1="${y(i * step)}" y2="${y(i * step)}"/>
       <text x="${left - 5}" y="${y(i * step) + 3}" text-anchor="end">${formatNumber(i * step)}</text>`).join('')}
     ${lines}
-    ${xTicks.map(i => `<text x="${x(i)}" y="141" text-anchor="middle">${shortDate(series[i].day)}</text>`).join('')}
+    ${xTicks.map(i => `<text x="${Math.max(60, Math.min(x(i), 323))}" y="141" text-anchor="middle">${dateLabel(series[i].day)}</text>`).join('')}
     <text transform="translate(11 69) rotate(-90)" text-anchor="middle">${label}</text>
     <text x="${(left + right) / 2}" y="160" text-anchor="middle">Ngày (giờ Việt Nam)</text>
   </svg>
   <div class="row chart-legend"><span class="chart-tt">TikTok</span><span class="chart-fb">Facebook</span></div>
   <table class="sr-only"><caption>${label} theo ngày</caption>
     <thead><tr><th scope="col">Ngày</th><th scope="col">TikTok</th><th scope="col">Facebook</th></tr></thead>
-    <tbody>${series.map(({ day, tt, fb }) => `<tr><th scope="row">${day}</th><td>${formatNumber(tt)}</td><td>${formatNumber(fb)}</td></tr>`).join('')}</tbody>
+    <tbody>${series.map(({ day, tt, fb }) => `<tr><th scope="row">${dateLabel(day)}</th><td>${formatNumber(tt)}</td><td>${formatNumber(fb)}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
 export function setupStatistics(api) {
   const sorts = [...document.querySelectorAll('[data-sort]')];
   const state = $('stats-state');
+  const empty = $('stats-empty');
   const results = $('stats-results');
   let range = '30';
   let request = 0;
@@ -74,7 +74,8 @@ export function setupStatistics(api) {
       const tr = document.createElement('tr');
       for (const button of sorts.filter(button => web || !button.closest('[data-umami]'))) {
         const value = row[button.dataset.sort];
-        tr.insertCell().textContent = typeof value === 'number' ? formatNumber(value) : value ?? '—';
+        tr.insertCell().textContent = button.dataset.sort.endsWith('_date') ? dateLabel(value)
+          : typeof value === 'number' ? formatNumber(value) : value ?? '—';
       }
       return tr;
     }));
@@ -83,11 +84,14 @@ export function setupStatistics(api) {
   async function load() {
     const id = ++request;
     state.textContent = 'Đang tải số liệu…';
+    state.setAttribute('aria-busy', 'true');
+    empty.hidden = true;
     results.hidden = true;
     try {
       const data = await api(`stats/summary?range=${range}`);
       if (id !== request) return;
-      state.textContent = data.posted ? '' : 'Chưa có video nào được đánh dấu đã đăng.';
+      state.textContent = '';
+      empty.hidden = data.posted;
       if (!data.posted) return;
       const { kpis, series } = data;
       web = data.web;
@@ -96,6 +100,8 @@ export function setupStatistics(api) {
       const top = kpis.top_video;
       $('stats-kpis').replaceChildren(...[
         ['Lượt xem TikTok', formatNumber(kpis.tt_views)], ['Lượt xem Facebook', formatNumber(kpis.fb_views)],
+        ['Lượt thích', formatNumber(sum(...data.rows.map(row => row.likes)))],
+        ['Bình luận + chia sẻ', formatNumber(sum(...data.rows.flatMap(row => [row.comments, row.shares])))],
         ...(web ? [['Lượt vào web từ TikTok', formatNumber(kpis.tt_web)], ['Lượt vào web từ Facebook', formatNumber(kpis.fb_web)],
           ['Video dẫn nhiều lượt vào web nhất', top ? `${top.id}. ${top.title}` : '—', top && `${formatNumber(top.web)} lượt`]] : []),
       ].map(([label, value, detail]) => {
@@ -116,6 +122,8 @@ export function setupStatistics(api) {
       results.hidden = false;
     } catch (error) {
       if (id === request) state.textContent = `Không thể tải số liệu. ${error.message}`;
+    } finally {
+      if (id === request) state.setAttribute('aria-busy', 'false');
     }
   }
 

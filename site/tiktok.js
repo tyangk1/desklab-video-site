@@ -1,7 +1,7 @@
 import { formatNumber } from './statistics.js';
+import { setBusy, timeLabel } from './ui.js';
 
 const $ = id => document.getElementById(id);
-const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 const callbackMessages = {
   state: 'Phiên kết nối đã hết hạn hoặc đã được dùng. Vui lòng thử lại.',
   denied: 'Bạn đã hủy kết nối TikTok hoặc chưa cấp quyền.',
@@ -21,7 +21,7 @@ function setMessage(id, message, error = false) {
   $(id).classList.toggle('error', error);
 }
 
-export function setupTikTok(api, { videos, reload, updatePost }) {
+export function setupTikTok(api, { videos, reload, updatePost, renderConnection, toast }) {
   const form = $('tiktok-draft-form');
   const fields = form.querySelector('fieldset');
   const version = form.elements.namedItem('version');
@@ -86,6 +86,7 @@ export function setupTikTok(api, { videos, reload, updatePost }) {
     if (!current) return;
     const reason = draftReason();
     fields.disabled = Boolean(reason) || publishing.has(current.id);
+    setBusy(form.querySelector('button'), publishing.has(current.id));
     setMessage('tiktok-draft-reason', reason);
     const message = messages.get(current.id);
     setMessage('tiktok-draft-state', message?.text, message?.error);
@@ -97,21 +98,20 @@ export function setupTikTok(api, { videos, reload, updatePost }) {
     const badge = document.querySelector('[data-connection="tiktok"]');
     badge.textContent = !configured ? 'Chưa cấu hình' : needsReconnect ? 'Cần kết nối lại' : connected ? 'Đã kết nối' : 'Chưa kết nối';
     badge.classList.toggle('on', connected);
-    $('tiktok-setup').hidden = configured;
     $('tiktok-verification').hidden = !configured;
     if (!busy) $('tiktok-verified').checked = state.prefix_verified;
     $('tiktok-verified').disabled = busy;
     $('tiktok-connect').hidden = !configured || (connected && state.can_sync && state.can_upload);
     $('tiktok-connect').textContent = account ? 'Kết nối lại TikTok' : 'Kết nối TikTok';
-    $('tiktok-details').hidden = !account;
-    $('tiktok-account').textContent = account?.name ?? '';
-    $('tiktok-time').textContent = state.last_sync_at ? dateTime.format(new Date(state.last_sync_at)) : 'Chưa đồng bộ';
+    $('tiktok-details').hidden = false;
+    $('tiktok-account').textContent = account?.name ?? '—';
+    $('tiktok-time').textContent = state.last_sync_at ? timeLabel(state.last_sync_at) : 'Chưa đồng bộ';
     const counts = [account?.follower_count == null ? '' : `${formatNumber(account.follower_count)} người theo dõi`,
       account?.video_count == null ? '' : `${formatNumber(account.video_count)} video công khai`].filter(Boolean);
     $('tiktok-count-label').hidden = $('tiktok-counts').hidden = !counts.length;
     $('tiktok-counts').textContent = counts.join(' · ');
     $('tiktok-sync').hidden = !state.can_sync;
-    $('tiktok-sync').disabled = busy || state.sync_status === 'running';
+    setBusy($('tiktok-sync'), busy || state.sync_status === 'running');
     $('tiktok-disconnect').hidden = !account;
     $('tiktok-disconnect').disabled = busy;
     const fallback = state.sync_status === 'running' ? 'Đang đồng bộ…' : state.sync_status === 'ok' ? 'Đã đồng bộ.' :
@@ -119,6 +119,7 @@ export function setupTikTok(api, { videos, reload, updatePost }) {
     setMessage('tiktok-state', feedback?.text ?? fallback, feedback?.error ?? state.sync_status === 'error');
     renderMatches();
     renderDraft();
+    renderConnection('tiktok', state, busy);
   }
 
   async function action(endpoint, body, success, refresh = false) {
@@ -136,6 +137,7 @@ export function setupTikTok(api, { videos, reload, updatePost }) {
     } finally {
       busy = false;
       render(data);
+      if (endpoint === 'sync/tiktok') toast(feedback?.error ? 'Không thể đồng bộ TikTok.' : 'Đã đồng bộ TikTok.');
     }
   }
 
@@ -202,13 +204,13 @@ export function setupTikTok(api, { videos, reload, updatePost }) {
         row.append(title, message, input, button);
         row.onsubmit = async event => {
           event.preventDefault();
-          button.disabled = true;
+          setBusy(button, true);
           try {
             updatePost(video, await api(`posts/${post.id}`, 'PATCH', { url: input.value }));
           } catch (error) {
             message.textContent = error.message;
             message.classList.add('error');
-          } finally { button.disabled = false; }
+          } finally { setBusy(button, false); }
         };
         return row;
       }));
