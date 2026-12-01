@@ -1,4 +1,4 @@
-import { dateLabel, sum } from './ui.js';
+import { dateLabel, sum, versionNames } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
@@ -51,10 +51,10 @@ export function setupStatistics(api) {
   const state = $('stats-state');
   const empty = $('stats-empty');
   const results = $('stats-results');
+  const versionFilter = $('stats-version');
   let range = '30';
   let request = 0;
   let rows = [];
-  let web = false;
   let key = 'id';
   let direction = 1;
 
@@ -72,7 +72,7 @@ export function setupStatistics(api) {
     });
     $('stats-rows').replaceChildren(...sorted.map(row => {
       const tr = document.createElement('tr');
-      for (const button of sorts.filter(button => web || !button.closest('[data-umami]'))) {
+      for (const button of sorts.filter(button => !button.closest('th').hidden)) {
         const value = row[button.dataset.sort];
         tr.insertCell().textContent = button.dataset.sort.endsWith('_date') ? dateLabel(value)
           : typeof value === 'number' ? formatNumber(value) : value ?? '—';
@@ -81,21 +81,26 @@ export function setupStatistics(api) {
     }));
   }
 
-  async function load() {
+  async function load(keepVisible = false) {
     const id = ++request;
+    const version = versionFilter.value;
     state.textContent = 'Đang tải số liệu…';
     state.setAttribute('aria-busy', 'true');
     empty.hidden = true;
-    results.hidden = true;
+    if (!keepVisible) results.hidden = true;
     try {
-      const data = await api(`stats/summary?range=${range}`);
+      const data = await api(`stats/summary?range=${range}${version ? `&version=${version}` : ''}`);
       if (id !== request) return;
       state.textContent = '';
       empty.hidden = data.posted;
-      if (!data.posted) return;
-      const { kpis, series } = data;
-      web = data.web;
-      document.querySelectorAll('[data-umami]').forEach(element => { element.hidden = !web; });
+      if (!data.posted) {
+        results.hidden = true;
+        return;
+      }
+      const { kpis, series, web } = data;
+      document.querySelectorAll('[data-umami]').forEach(element => {
+        element.hidden = !web || (Boolean(version) && !element.classList.contains('chart-panel'));
+      });
       $('stats-chart-title').textContent = web ? 'Lượt vào web theo ngày' : 'Lượt xem theo ngày';
       const top = kpis.top_video;
       $('stats-kpis').replaceChildren(...[
@@ -115,7 +120,21 @@ export function setupStatistics(api) {
         if (detail) card.append(detail);
         return card;
       }));
-      rows = data.rows;
+      $('version-kpis').replaceChildren(...Object.entries(data.by_version).map(([key, group]) => {
+        const card = document.createElement('div');
+        card.className = 'stat';
+        card.dataset.version = key;
+        const label = document.createElement('small');
+        label.textContent = versionNames[key];
+        const average = document.createElement('b');
+        average.textContent = formatNumber(group.average_views);
+        card.append(label, average, `${formatNumber(group.posts)} bài có số liệu`);
+        return card;
+      }));
+      rows = (data.filtered_rows ?? data.rows).map(row => ({
+        ...row, versions: row.versions.map(key => versionNames[key]).join(' · ') || null,
+      }));
+      $('stats-version-empty').hidden = Boolean(rows.length);
       renderRows();
       renderChart($('stats-chart'), series, kpis, web);
       if (web) renderChart($('stats-views-chart'), data.view_series, kpis, false);
@@ -132,6 +151,7 @@ export function setupStatistics(api) {
     key = button.dataset.sort;
     renderRows();
   };
+  versionFilter.onchange = () => { void load(true); };
   const chips = [...$('stats-ranges').querySelectorAll('button')];
   for (const chip of chips) chip.onclick = () => {
     range = chip.dataset.range;

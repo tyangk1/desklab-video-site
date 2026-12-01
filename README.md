@@ -12,7 +12,7 @@ $env:MEDIA_DIR = './media'
 npm start
 ```
 
-Trên Bash, dùng `MANAGER_PASSWORD='mat-khau-cuc-bo' MEDIA_DIR=./media npm start`. Trỏ `MEDIA_DIR` đến thư mục video đã xuất có các thư mục con `cases/`, `cases-sfx/` và `flagship/`.
+Trên Bash, dùng `MANAGER_PASSWORD='mat-khau-cuc-bo' MEDIA_DIR=./media npm start`. Trỏ `MEDIA_DIR` đến thư mục video đã xuất có các thư mục con `cases/`, `cases-sfx/`, `cases-voice/` và `flagship/`.
 
 | Biến môi trường | Mặc định hoặc mục đích |
 | --- | --- |

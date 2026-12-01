@@ -264,7 +264,7 @@ export function createTikTok({ store, env, publicBaseUrl, secret, session }) {
     const video = store.videos().find(item => item.id === videoId);
     if (!video) throw new HttpError(404, 'Không tìm thấy video.');
     const { version, request_id: requestId } = body;
-    const file = ['sfx', 'silent'].includes(version) && video[version];
+    const file = ['sfx', 'silent', 'voice'].includes(version) && video[version];
     if (!file?.startsWith?.('media/')) throw new HttpError(400, 'Phiên bản video không khả dụng.');
     if (typeof requestId !== 'string' || !/^[\w-]{16,80}$/.test(requestId)) throw new HttpError(400, 'Mã yêu cầu gửi không hợp lệ.');
     const key = [row.account_id, requestId];
@@ -293,7 +293,7 @@ export function createTikTok({ store, env, publicBaseUrl, secret, session }) {
         throw new HttpError(502, unknownUpload);
       }
       if (closed) throw new HttpError(502, unknownUpload);
-      const post = db.saveDraft(...key, videoId, publishId, iso());
+      const post = db.saveDraft(...key, videoId, publishId, iso(), version);
       for (const ms of [0, 500, 1000]) {
         if (ms) await delay(ms);
         if (closed || started !== generation) break;

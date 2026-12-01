@@ -155,6 +155,8 @@ test('migrates V1a data and upserts catalog metadata in source order while prese
   const { call, DATA_DIR } = await session(t);
   const data = await (await call('/api/videos')).json();
   assert.deepEqual(data.videos.map(v => v.id), catalog.videos.map(v => v.id));
+  assert.deepEqual(data.videos.map(v => v.voice), catalog.videos.map(v => v.voice ?? null));
+  assert.equal(data.videos[0].voice, null);
   await call('/api/videos/00/note', 'PUT', { memo: 'Keep' });
   await call('/api/videos/00/posts', 'POST', { platform: 'facebook' });
   const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
@@ -173,17 +175,40 @@ test('migrates V1a data and upserts catalog metadata in source order while prese
     }).views, 1);
   } finally { store.close(); }
   const migrated = new DatabaseSync(join(DATA_DIR, 'manager.db'));
-  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4]); }
+  try { assert.deepEqual(migrated.prepare('SELECT version FROM migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5]); }
   finally { migrated.close(); }
+});
+
+test('upgrades the previous schema with voice paths and preserves known TikTok versions', async t => {
+  const { call, DATA_DIR } = await session(t);
+  const create = async platform => (await call('/api/videos/01/posts', 'POST', { platform })).json();
+  const legacy = await create('facebook');
+  const draft = await create('tiktok');
+  const db = new DatabaseSync(join(DATA_DIR, 'manager.db'));
+  try {
+    db.exec(`ALTER TABLE videos DROP COLUMN voice;
+      ALTER TABLE posts DROP COLUMN version;
+      ALTER TABLE facebook_publishes DROP COLUMN version;
+      DELETE FROM migrations WHERE version = 5;`);
+    db.prepare("UPDATE posts SET source = 'api', status = 'draft' WHERE id = ?").run(draft.id);
+    db.prepare("INSERT INTO tiktok_uploads VALUES ('account', 'request', '01', 'sfx', ?, 'publish')").run(draft.id);
+  } finally { db.close(); }
+  const store = openStore(DATA_DIR, catalog);
+  try {
+    assert.equal(store.videos()[1].voice, catalog.videos[1].voice);
+    assert.equal(store.post(legacy.id).version, null);
+    assert.equal(store.post(draft.id).version, 'sfx');
+  } finally { store.close(); }
 });
 
 test('creates, lists, updates and deletes multiple posts for the same platform', async t => {
   const { call } = await session(t);
-  const response = await call('/api/videos/00/posts', 'POST', { platform: 'tiktok', posted_at: '2026-12-01', url: 'https://example.test/a' });
+  const response = await call('/api/videos/00/posts', 'POST', { platform: 'tiktok', version: 'silent', posted_at: '2026-12-01', url: 'https://example.test/a' });
   assert.equal(response.status, 201);
   const post = await response.json();
   assert.equal(post.status, 'published');
   assert.equal(post.source, 'manual');
+  assert.equal(post.version, 'silent');
   assert.equal(post.posted_at, '2026-12-01T00:00:00.000Z');
   assert.equal((await call('/api/videos/00/posts', 'POST', { platform: 'tiktok' })).status, 201);
   const changed = await (await call(`/api/posts/${post.id}`, 'PATCH', { url: 'https://example.test/b', posted_at: '2026-12-02', note: 'new', external_id: 'abc' })).json();
@@ -191,6 +216,9 @@ test('creates, lists, updates and deletes multiple posts for the same platform',
   assert.equal(changed.note, 'new');
   assert.equal(changed.external_id, 'abc');
   assert.equal(changed.posted_at, '2026-12-02T00:00:00.000Z');
+  assert.equal(changed.version, 'silent');
+  assert.equal((await call(`/api/posts/${post.id}`, 'PATCH', { version: 'sfx-extra' })).status, 400);
+  assert.equal((await (await call(`/api/posts/${post.id}`, 'PATCH', { version: null })).json()).version, null);
   assert.equal((await (await call('/api/videos')).json()).videos[0].posts.length, 2);
   assert.equal((await call(`/api/posts/${post.id}`, 'DELETE', {})).status, 204);
   assert.equal((await call(`/api/posts/${post.id}`, 'DELETE', {})).status, 404);
@@ -314,10 +342,12 @@ test('aggregates each post’s latest in-range snapshot and attributed web visit
   const oldest = shiftDay(now, -6);
   const older = shiftDay(now, -7);
   const historic = shiftDay(now, -95);
-  const addPost = async (video, platform, posted_at = now) => (await call(`/api/videos/${video}/posts`, 'POST', { platform, posted_at })).json();
+  const addPost = async (video, platform, version, posted_at = now) =>
+    (await call(`/api/videos/${video}/posts`, 'POST', { platform, version, posted_at })).json();
   const addStats = (post, views, taken_at, likes) => call(`/api/posts/${post.id}/stats`, 'POST', { views, taken_at, likes });
   const [tt, repost, fb, old, archived] = await Promise.all([
-    addPost('02', 'tiktok'), addPost('02', 'tiktok', older), addPost('02', 'facebook'), addPost('01', 'facebook'), addPost('03', 'tiktok'),
+    addPost('02', 'tiktok', 'voice'), addPost('02', 'tiktok', 'voice', older), addPost('02', 'facebook', 'sfx'),
+    addPost('01', 'facebook', 'silent'), addPost('03', 'tiktok', 'voice'), addPost('02', 'facebook', 'voice', older),
   ]);
   await call(`/api/posts/${archived.id}`, 'PATCH', { status: 'archived' });
   for (const [post, views, date, likes] of [[tt, 10, oldest, 1], [tt, 80, now, 6], [tt, 100, now, 8], [repost, 40, now, 2],
@@ -336,6 +366,7 @@ test('aggregates each post’s latest in-range snapshot and attributed web visit
   assert.deepEqual(week.kpis, { tt_views: 140, fb_views: 60, tt_web: 7, fb_web: 4, top_video: { id: '02', title, web: 6 } });
   assert.deepEqual(week.rows.find(row => row.id === '02'), {
     id: '02', title, tt_date: now, fb_date: now, tt_views: 140, fb_views: 60, tt_likes: 10, fb_likes: 3,
+    versions: ['sfx', 'voice'],
     likes: 13, comments: null, shares: null, tt_web: 3, fb_web: 3, web_rate: 30,
   });
   assert.equal(week.rows.find(row => row.id === '01').fb_views, null);
@@ -347,6 +378,15 @@ test('aggregates each post’s latest in-range snapshot and attributed web visit
   assert.equal((await summary('30')).kpis.fb_views, 150);
   assert.equal((await summary('90')).kpis.top_video.id, '01');
   assert.equal((await summary('all')).kpis.top_video.id, '02');
+  assert.deepEqual(week.by_version, {
+    silent: { posts: 0, average_views: null }, sfx: { posts: 1, average_views: 60 },
+    voice: { posts: 2, average_views: 70 }, unknown: { posts: 0, average_views: null },
+  });
+  assert.deepEqual((await summary('30')).by_version.silent, { posts: 1, average_views: 90 });
+  const filtered = await summary('7&version=voice');
+  assert.deepEqual(filtered.by_version, week.by_version);
+  assert.deepEqual(filtered.filtered_rows.map(row => [row.id, row.versions, row.tt_views, row.fb_views]), [['02', ['voice'], 140, null]]);
+  assert.equal((await call('/api/stats/summary?version=invalid')).status, 400);
   assert.equal((await call('/api/stats/summary?range=9')).status, 400);
   const csv = (await (await call('/api/export.csv')).text()).split('\r\n');
   assert.match(csv[0], /"tiktok_luot_xem","tiktok_luot_thich","tiktok_luot_vao_web","facebook_luot_xem","facebook_luot_thich","facebook_luot_vao_web"$/);

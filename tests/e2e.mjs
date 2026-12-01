@@ -13,6 +13,22 @@ const postedUrl = 'https://www.tiktok.com/@desklab/video/123456';
 const localDate = value => value.split('-').reverse().join('/');
 const nav = (page, name) => page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name, exact: true });
 const drawerTab = (dialog, name) => dialog.getByRole('tab', { name, exact: true });
+const mediaPath = file => '/' + file.split('/').map(encodeURIComponent).join('/');
+const voiceFilter = page => page.getByRole('button', { name: /^Có lời đọc/ });
+const playerVersion = (dialog, name) => dialog.locator('#dlg-ver').getByRole('button', { name, exact: true });
+
+async function checkPlayer(page, file) {
+  const path = mediaPath(file);
+  await page.waitForFunction(path => {
+    const player = document.getElementById('player');
+    const duration = Math.round(player.duration);
+    return player.getAttribute('src') === path && player.readyState >= 1 && Number.isFinite(duration) &&
+      document.getElementById('dlg-duration').textContent === duration + ' giây';
+  }, path);
+  assert.equal(await page.locator('#dl').getAttribute('href'), path);
+  assert.equal(await page.locator('#dl').getAttribute('download'), file.split('/').pop());
+  return page.locator('#dlg-duration').textContent();
+}
 
 async function loadCovers(page) {
   await page.locator('#grid .thumb img').evaluateAll(async images => {
@@ -32,34 +48,38 @@ async function writeMedia(browser, directory) {
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#0c7d62';
       ctx.fillRect(0, 0, 18, 32);
-      const stream = canvas.captureStream(12);
-      const recorder = new MediaRecorder(stream, { mimeType: 'video/mp4;codecs=avc1.42001f' });
-      const chunks = [];
-      recorder.ondataavailable = event => chunks.push(event.data);
-      const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = reject; });
-      recorder.start();
-      for (let frame = 0; frame < 4; frame++) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        ctx.fillStyle = frame % 2 ? '#0c7d62' : '#10201b';
-        ctx.fillRect(0, 0, 18, 32);
+      async function record(frames) {
+        const stream = canvas.captureStream(12);
+        const recorder = new MediaRecorder(stream, { mimeType: 'video/mp4;codecs=avc1.42001f' });
+        const chunks = [];
+        recorder.ondataavailable = event => chunks.push(event.data);
+        const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = reject; });
+        recorder.start();
+        for (let frame = 0; frame < frames; frame++) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          ctx.fillStyle = frame % 2 ? '#0c7d62' : '#10201b';
+          ctx.fillRect(0, 0, 18, 32);
+        }
+        recorder.stop();
+        await stopped;
+        stream.getTracks().forEach(track => track.stop());
+        return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
       }
-      recorder.stop();
-      await stopped;
-      stream.getTracks().forEach(track => track.stop());
       return {
-        '.mp4': [...new Uint8Array(await new Blob(chunks).arrayBuffer())],
+        '.mp4': await record(4),
+        voice: await record(16),
         '.png': canvas.toDataURL('image/png').split(',')[1],
         '.jpg': canvas.toDataURL('image/jpeg').split(',')[1],
       };
     });
   } finally { await page.close(); }
   assert.ok(fixtures['.mp4'].length > 100);
-  const paths = new Set(catalog.videos.flatMap(v => [v.silent, v.sfx, v.cover]).filter(Boolean));
+  const paths = new Set(catalog.videos.flatMap(v => [v.silent, v.sfx, v.voice, v.cover]).filter(Boolean));
   await Promise.all([...paths].map(async path => {
     assert.ok(path.startsWith('media/'));
     const file = join(directory, path.slice(6));
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, Buffer.from(fixtures[extname(file)], 'base64'));
+    await writeFile(file, Buffer.from(fixtures[path.startsWith('media/cases-voice/') ? 'voice' : extname(file)], 'base64'));
   }));
 }
 
@@ -260,10 +280,26 @@ try {
   await nav(page, 'Video').click();
   await page.locator('.card[data-i="1"] .pill.on').getByText('Facebook', { exact: true }).waitFor();
 
+  const voiceCount = catalog.videos.filter(video => video.voice).length;
+  assert.equal(await voiceFilter(page).textContent(), `Có lời đọc (${voiceCount})`);
+  await voiceFilter(page).click();
+  assert.equal(await page.locator('.card').count(), voiceCount);
+  assert.equal(await page.locator('.card[data-i="0"]').count(), 0);
+  await checkViewport(page);
+  await page.locator('#filters').getByRole('button', { name: 'Tất cả', exact: true }).click();
+  assert.equal(await page.locator('.card').count(), catalog.videos.length);
+  assert.equal(await page.locator('#ver [data-v="sfx"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('#ver [data-v="voice"]').click();
+
   const firstCard = page.locator('.card[data-i="0"]');
   const dialog = page.getByRole('dialog');
   await firstCard.click();
   assert.ok(await dialog.locator('.drawer-handle').isVisible());
+  assert.ok(await playerVersion(dialog, 'Lời đọc').isDisabled());
+  assert.match(await playerVersion(dialog, 'Lời đọc').getAttribute('title'), /chưa có bản lời đọc/);
+  assert.ok(await dialog.locator('#tiktok-draft-form option[value="voice"]').evaluate(option => option.disabled));
+  assert.ok(await dialog.locator('#publish-form option[value="voice"]').evaluate(option => option.disabled));
+  await checkPlayer(page, catalog.videos[0].silent);
   await checkViewport(page);
   await page.waitForFunction(() => document.querySelector('video').readyState >= 1);
   await dialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).check();
@@ -281,6 +317,7 @@ try {
   await loadCovers(page);
   await page.reload();
   await nav(page, 'Video').click();
+  assert.equal(await page.locator('#ver [data-v="voice"]').getAttribute('aria-pressed'), 'true');
   await firstCard.locator('.pill.on').getByText('TikTok', { exact: true }).waitFor();
   assert.equal(await banner.isVisible(), false);
   await firstCard.click();
@@ -298,8 +335,15 @@ try {
   await dialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
   await page.locator('.card[data-i="2"]').click();
+  const baselineDuration = await checkPlayer(page, catalog.videos[2].voice);
+  await playerVersion(dialog, 'Có tiếng nhẹ').click();
+  assert.notEqual(await checkPlayer(page, catalog.videos[2].sfx), baselineDuration);
+  await playerVersion(dialog, 'Lời đọc').click();
+  assert.equal(await checkPlayer(page, catalog.videos[2].voice), baselineDuration);
+  assert.equal(await dialog.getByLabel('Phiên bản bài đăng TikTok').inputValue(), 'voice');
   await dialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).check();
   await dialog.getByText('Đã lưu', { exact: true }).waitFor();
+  assert.equal(await dialog.locator('[data-posts="tiktok"] .version-badge').textContent(), 'Lời đọc');
   await drawerTab(dialog, 'Số liệu').click();
   await dialog.getByText('Cập nhật số liệu', { exact: true }).click();
   assert.equal(await dialog.getByLabel('Ngày ghi nhận', { exact: true }).inputValue(), sampleDay);
@@ -392,7 +436,16 @@ try {
   const report = page.getByRole('table', { name: 'Số liệu theo video' });
   const rows = report.locator('tbody tr');
   const row = rows.filter({ has: page.getByRole('cell', { name: '02', exact: true }) });
-  assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(4), ['1.000', '—', '25', '2', '3', '5', '—', '—']);
+  assert.deepEqual((await row.getByRole('cell').allTextContents()).slice(5), ['1.000', '—', '25', '2', '3', '5', '—', '—']);
+  assert.equal(await row.getByRole('cell', { name: 'Lời đọc', exact: true }).count(), 1);
+  assert.equal(await page.locator('#version-kpis [data-version="voice"] b').textContent(), '1.000');
+  assert.equal(await page.locator('#version-kpis [data-version="silent"] b').textContent(), '200');
+  await page.getByLabel('Phiên bản', { exact: true }).selectOption('voice');
+  await rows.nth(1).waitFor({ state: 'detached' });
+  assert.equal(await rows.count(), 1);
+  assert.equal(await rows.first().getByRole('cell').first().textContent(), '02');
+  await page.getByLabel('Phiên bản', { exact: true }).selectOption('');
+  await rows.nth(39).waitFor();
   const sort = report.getByRole('button', { name: 'Lượt xem TT', exact: true });
   await sort.click();
   assert.equal(await rows.first().getByRole('cell').first().textContent(), '00');
@@ -457,6 +510,10 @@ try {
   await checkViewport(fbPage);
   await fbDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
   await fbPage.locator('.card[data-i="1"]').click();
+  await checkPlayer(fbPage, catalog.videos[1].sfx);
+  await playerVersion(fbDialog, 'Lời đọc').click();
+  await checkPlayer(fbPage, catalog.videos[1].voice);
+  assert.equal(await fbDialog.locator('#publish-form [name="version"]').inputValue(), 'voice');
   await fbDialog.getByLabel('Thời điểm đăng').selectOption('schedule');
   const scheduledDay = shiftDay(sampleDay, 1);
   await fbDialog.locator('[name="scheduled_at"]').fill(scheduledDay + 'T12:00');
@@ -465,6 +522,9 @@ try {
   await fbDialog.getByText('Đã hẹn giờ', { exact: true }).waitFor({ state: 'hidden' });
   await fbDialog.getByRole('button', { name: 'Hẹn giờ', exact: true }).click();
   await fbDialog.getByText('Đã hẹn giờ', { exact: true }).waitFor();
+  assert.equal(graph.calls.filter(call => call.fileUrl).at(-1).fileUrl, facebookApp.base + mediaPath(catalog.videos[1].voice));
+  assert.equal(await fbDialog.locator('#publish-scheduled .version-badge').textContent(), 'Lời đọc');
+  await checkViewport(fbPage);
   await fbDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
   await nav(fbPage, 'Lịch đăng').click();
   await fbPage.locator('.calendar-day').filter({ hasText: localDate(scheduledDay) }).getByText('Đã hẹn giờ', { exact: true }).waitFor();
@@ -486,7 +546,7 @@ try {
   const ttTab = name => ttPage.getByRole('button', { name, exact: true });
   const ttCard = ttPage.locator('#tiktok-card');
   const ttDialog = ttPage.getByRole('dialog');
-  const openDraft = () => ttPage.locator('.card[data-i="0"]').click();
+  const openDraft = () => ttPage.locator('.card[data-i="1"]').click();
   const closeDraft = () => ttDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
   const sendDraft = ttDialog.getByRole('button', { name: 'Gửi vào nháp TikTok', exact: true });
   await ttTab('Video').click();
@@ -517,10 +577,14 @@ try {
   await ttCard.getByText('Đã lưu xác nhận tiền tố URL.', { exact: true }).waitFor();
   await ttTab('Video').click();
   await openDraft();
-  await ttDialog.getByLabel('Phiên bản TikTok').selectOption('silent');
+  await checkPlayer(ttPage, catalog.videos[1].sfx);
+  await playerVersion(ttDialog, 'Lời đọc').click();
+  await checkPlayer(ttPage, catalog.videos[1].voice);
+  assert.equal(await ttDialog.getByLabel('Phiên bản TikTok').inputValue(), 'voice');
   await sendDraft.click();
   await ttDialog.getByText('Đã gửi vào Hộp thư TikTok.', { exact: true }).waitFor();
   await ttDialog.getByText('Bản nháp TikTok', { exact: true }).waitFor();
+  assert.equal(await ttDialog.locator('#tiktok-drafts .version-badge').textContent(), 'Lời đọc');
   assert.equal(await ttDialog.getByRole('checkbox', { name: 'Đã đăng TikTok', exact: true }).isChecked(), false);
   await checkViewport(ttPage);
   await closeDraft();
@@ -546,6 +610,8 @@ try {
   await ttCard.getByRole('button', { name: 'Ngắt kết nối' }).click();
   await ttCard.getByText('Chưa kết nối', { exact: true }).waitFor();
   assert.equal(tiktokApi.calls.filter(call => call.path.endsWith('/init/')).length, 1);
+  assert.equal(tiktokApi.calls.find(call => call.path.endsWith('/init/')).body.source_info.video_url,
+    tiktokApp.base + mediaPath(catalog.videos[1].voice));
   assert.equal(tiktokApi.calls.filter(call => call.path.endsWith('/status/fetch/')).length, 2);
   if (process.argv.includes('--screenshots')) await captureScreenshots(browser);
   assert.deepEqual(errors, []);
@@ -557,7 +623,7 @@ try {
   await noPassword.getByText('Trang quản lý chưa đặt mật khẩu. Chủ trang cần đặt biến MANAGER_PASSWORD trong Coolify rồi deploy lại.', { exact: true }).waitFor();
   assert.equal(await noPassword.locator('.card').count(), 0);
   await checkViewport(noPassword);
-  console.log('E2E passed: legacy workflows, sidebar and mobile navigation, keyboard and drawer focus, persisted list/grid, publishing calendar, no horizontal overflow at 390×844 and 1440×900, and zero console errors.');
+  console.log('E2E passed: legacy workflows, Lời đọc playback and metadata, TikTok and Facebook upload URLs, version filters and KPIs, no horizontal overflow at 390×844 and 1440×900, and zero console errors.');
 } finally {
   await browser?.close();
   await Promise.all([app?.close(), closedApp?.close(), facebookApp?.close(), tiktokApp?.close()]);

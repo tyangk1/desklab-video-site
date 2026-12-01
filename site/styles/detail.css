@@ -29,6 +29,9 @@
 .kpis .stat { display: block; }
 .kpis .stat b { margin-top: 4px; }
 .kpis .top-video b { font-size: 15px; overflow-wrap: anywhere; }
+.stats-heading { flex-wrap: wrap; margin-bottom: 8px; }
+.stats-heading .field { width: auto; }
+.version-badge { width: fit-content; font-size: 12px; }
 .chart-panel { position: relative; margin-bottom: 14px; }
 .chart-panel .note { padding: 12px 0 2px; }
 .web-chart { display: block; width: 100%; max-width: 640px; margin: 8px auto 0; overflow: visible; }
@@ -119,7 +122,8 @@
 #publish-window { display: block; font-weight: 450; }
 .post-list { display: grid; gap: 6px; margin-top: 7px; }
 .post { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 4px 6px; padding-top: 5px; border-top: 1px solid var(--line); }
-.post .check { grid-column: 1 / -1; }
+.post-heading { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.manual-version { grid-column: 1 / -1; justify-self: start; }
 .post label:has(input[type="date"]) { grid-column: 2; grid-row: 2; }
 .post .field[type="date"] { min-width: 0; padding-inline: 6px; }
 .post-link { grid-column: 1 / -1; grid-row: 3; width: fit-content; font-size: 13px; }

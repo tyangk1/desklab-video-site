@@ -81,7 +81,7 @@ function viewSeries(store, videos, start, today) {
   return series;
 }
 
-export function summarize(store, videos, range, now = new Date(), web = true) {
+export function summarize(store, videos, range, now = new Date(), web = true, version = null) {
   const today = vietnamDay(now);
   const start = range === 'all' ? '' : shiftDay(today, 1 - Number(range));
   const latest = new Map(store.latestStats(start && dayStart(start), range === 'all' ? '\uffff' : dayStart(shiftDay(today, 1)))
@@ -101,31 +101,54 @@ export function summarize(store, videos, range, now = new Date(), web = true) {
     kpis.fb_web ??= 0;
   }
 
+  const byVersion = Object.fromEntries(['silent', 'sfx', 'voice', 'unknown'].map(key => [key, { posts: 0, views: 0 }]));
   let posted = false;
-  const rows = videos.map(video => {
-    const row = { id: video.id, title: video.title, likes: null, comments: null, shares: null, web_rate: null };
+  const filtered = [];
+  function videoRow(video, posts, includeWeb) {
+    const row = { id: video.id, title: video.title, versions: [...new Set(posts.map(post => post.version ?? 'unknown'))].sort(),
+      likes: null, comments: null, shares: null };
+    if (includeWeb) row.web_rate = null;
     for (const [i, prefix] of prefixes.entries()) {
-      const posts = video.posts.filter(post => post.platform === platforms[i] && post.status === 'published');
-      posted ||= posts.length > 0;
-      row[`${prefix}_date`] = posts[0]?.posted_at?.slice(0, 10) ?? null;
+      const platformPosts = posts.filter(post => post.platform === platforms[i]);
+      row[`${prefix}_date`] = platformPosts[0]?.posted_at?.slice(0, 10) ?? null;
       row[`${prefix}_views`] = row[`${prefix}_likes`] = null;
-      row[`${prefix}_web`] = contents.get(`${prefix}-${video.id}`) ?? null;
-      for (const post of posts) {
+      if (includeWeb) row[`${prefix}_web`] = contents.get(`${prefix}-${video.id}`) ?? null;
+      for (const post of platformPosts) {
         const stats = latest.get(post.id);
         add(row, `${prefix}_views`, stats?.views);
         add(row, `${prefix}_likes`, stats?.likes);
         add(row, 'comments', stats?.comments);
         add(row, 'shares', stats?.shares);
       }
-      add(kpis, `${prefix}_views`, row[`${prefix}_views`]);
       add(row, 'likes', row[`${prefix}_likes`]);
     }
     const views = (row.tt_views ?? 0) + (row.fb_views ?? 0);
     const web = (row.tt_web ?? 0) + (row.fb_web ?? 0);
     if (views && (row.tt_web != null || row.fb_web != null)) row.web_rate = web * 1000 / views;
-    if (web > (kpis.top_video?.web ?? 0)) kpis.top_video = { id: row.id, title: row.title, web };
+    return row;
+  }
+  const rows = videos.map(video => {
+    const posts = video.posts.filter(post => post.status === 'published');
+    posted ||= posts.length > 0;
+    for (const post of posts) {
+      const stats = latest.get(post.id);
+      if (!stats) continue;
+      const group = byVersion[post.version ?? 'unknown'];
+      group.posts++;
+      group.views += stats.views;
+    }
+    if (version !== null) {
+      const matching = posts.filter(post => (post.version ?? 'unknown') === version);
+      if (matching.length) filtered.push(videoRow(video, matching, false));
+    }
+    const row = videoRow(video, posts, web);
+    for (const prefix of prefixes) add(kpis, `${prefix}_views`, row[`${prefix}_views`]);
+    const visits = (row.tt_web ?? 0) + (row.fb_web ?? 0);
+    if (visits > (kpis.top_video?.web ?? 0)) kpis.top_video = { id: row.id, title: row.title, web: visits };
     return row;
   });
+  const by_version = Object.fromEntries(Object.entries(byVersion).map(([key, { posts, views }]) =>
+    [key, { posts, average_views: posts ? views / posts : null }]));
 
   const series = [];
   const first = web && (start || days.keys().next().value);
@@ -135,8 +158,8 @@ export function summarize(store, videos, range, now = new Date(), web = true) {
     }
   }
   const views = viewSeries(store, videos, start, today);
-  if (web) return { posted, web, kpis, rows, series, view_series: views };
+  const report = { posted, web, rows, by_version, ...(version === null ? {} : { filtered_rows: filtered }) };
+  if (web) return { ...report, kpis, series, view_series: views };
   const { tt_web, fb_web, top_video, ...viewKpis } = kpis;
-  const viewRows = rows.map(({ tt_web, fb_web, web_rate, ...row }) => row);
-  return { posted, web, kpis: viewKpis, rows: viewRows, series: views };
+  return { ...report, kpis: viewKpis, series: views };
 }

@@ -1,4 +1,4 @@
-import { setBusy, showInputDate, timeLabel as time } from './ui.js';
+import { availableVersion, setBusy, setVersionSelect, showInputDate, timeLabel as time, versionBadge } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -153,6 +153,7 @@ export function setupFacebook(api, { videos, reload, updatePost, renderConnectio
     dates.replaceChildren(...scheduled.map(post => {
       const item = document.createElement('li');
       item.textContent = `Hẹn giờ ${time(post.scheduled_at)}`;
+      item.insertAdjacentHTML('beforeend', ` ${versionBadge(post.version)}`);
       return item;
     }));
     const scheduling = mode.value === 'schedule';
@@ -227,13 +228,14 @@ export function setupFacebook(api, { videos, reload, updatePost, renderConnectio
   };
 
   mode.onchange = renderPublish;
+  const selectVersion = preferred => setVersionSelect(version, current, availableVersion(current, preferred));
   return {
     render,
+    selectVersion,
     open(video, preferred, caption) {
       current = video;
       form.reset();
-      version.options[0].disabled = !video.sfx;
-      version.value = preferred === 'sfx' && video.sfx ? 'sfx' : 'silent';
+      selectVersion(preferred);
       description.value = [caption, `Luyện thử miễn phí: ${video.links.facebook}`].filter(Boolean).join('\n\n');
       renderPublish();
       const post = video.posts.find(post => post.platform === 'facebook' && (['processing', 'ready'].includes(post.processing_status) ||

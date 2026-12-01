@@ -23,8 +23,8 @@ export function facebookStore(db, transaction) {
   const setting = db.prepare('SELECT value FROM settings WHERE key = ?');
   const saveSetting = db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   const add = db.prepare(`INSERT INTO posts
-    (video_id, platform, url, external_id, posted_at, status, source, created_at, updated_at, scheduled_at, processing_status)
-    VALUES (?, 'facebook', ?, ?, ?, ?, 'api', ?, ?, ?, ?) RETURNING *`);
+    (video_id, platform, url, external_id, posted_at, status, source, created_at, updated_at, scheduled_at, processing_status, version)
+    VALUES (?, 'facebook', ?, ?, ?, ?, 'api', ?, ?, ?, ?, ?) RETURNING *`);
   const link = db.prepare(`UPDATE posts SET url = COALESCE(?, url), external_id = ?,
     posted_at = COALESCE(posted_at, ?, scheduled_at), status = 'published', updated_at = ?
     WHERE id = ? AND platform = 'facebook' AND (external_id IS NULL OR external_id = '') RETURNING *`);
@@ -41,9 +41,9 @@ export function facebookStore(db, transaction) {
   const times = db.prepare(`SELECT publish_at FROM facebook_publishes
     WHERE account_id = ? AND publish_at > ? AND publish_at < ? AND status <> 'failed' ORDER BY publish_at`);
   const reserve = db.prepare(`INSERT INTO facebook_publishes
-    (account_id, request_id, video_id, started_at, publish_at, status) VALUES (?, ?, ?, ?, ?, 'uploading')
+    (account_id, request_id, video_id, started_at, publish_at, version, status) VALUES (?, ?, ?, ?, ?, ?, 'uploading')
     ON CONFLICT(account_id, request_id) DO UPDATE SET started_at = excluded.started_at,
-    publish_at = excluded.publish_at, status = 'uploading', external_id = NULL, post_id = NULL`);
+    publish_at = excluded.publish_at, version = excluded.version, status = 'uploading', external_id = NULL, post_id = NULL`);
   const update = db.prepare(`UPDATE facebook_publishes SET status = ?, external_id = ?, post_id = ?
     WHERE account_id = ? AND request_id = ?`);
   const finishing = db.prepare("SELECT * FROM facebook_publishes WHERE account_id = ? AND status = 'finishing' AND external_id = ?");
@@ -53,9 +53,9 @@ export function facebookStore(db, transaction) {
     deleteToken: () => deleteToken.run(), invalidate: encrypted => invalidate.run(encrypted),
     read: key => JSON.parse(setting.get(key)?.value ?? 'null'),
     write: (key, value) => saveSetting.run(key, JSON.stringify(value)),
-    addPost(id, reel, status = 'published', scheduledAt = null, processingStatus = null) {
+    addPost(id, reel, status = 'published', scheduledAt = null, processingStatus = null, version = null) {
       const now = new Date().toISOString();
-      return add.get(id, reel.url, reel.id, reel.posted_at, status, now, now, scheduledAt, processingStatus);
+      return add.get(id, reel.url, reel.id, reel.posted_at, status, now, now, scheduledAt, processingStatus, version);
     },
     linkPost(post, reel) {
       const now = new Date().toISOString();

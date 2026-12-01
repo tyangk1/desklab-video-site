@@ -184,7 +184,7 @@ test('TikTok sync paginates, maps all metrics, and leaves caption matches for co
   assert.equal(stats.all().some(s => s.post_id === one.id), false);
 });
 
-test('TikTok inbox checks verification, sends both catalog variants, polls and preserves drafts', async t => {
+test('TikTok inbox checks verification, sends all three catalog versions, polls and preserves drafts', async t => {
   const options = { pages: [[remoteVideo('7434567890123456789')]] };
   const { fake, app, connect, call, db } = await setup(t, options);
   const endpoint = '/api/videos/00/tiktok/draft';
@@ -195,16 +195,19 @@ test('TikTok inbox checks verification, sends both catalog variants, polls and p
   assert.equal(fake.calls.filter(c => c.path.endsWith('/init/')).length, 0);
   await read(await post(call, '/api/connect/tiktok/verify-prefix', { verified: true }));
   assert.equal((await post(call, endpoint, { ...body, version: 'sfx' })).status, 400);
+  assert.equal((await post(call, endpoint, { ...body, version: 'voice' })).status, 400);
   const draft = await read(await post(call, endpoint, body));
   assert.deepEqual([draft.platform, draft.status, draft.source, draft.processing_status, draft.external_id, draft.posted_at],
     ['tiktok', 'draft', 'api', 'inbox', null, null]);
   assert.match(draft.note, /v_inbox_url~v2\.98765/);
+  assert.equal(draft.version, 'silent');
   assert.equal((await read(await post(call, endpoint, body))).id, draft.id);
   assert.deepEqual(fake.calls.filter(c => c.path.endsWith('/status/fetch/')).map(c => c.body),
     [{ publish_id: 'v_inbox_url~v2.98765' }, { publish_id: 'v_inbox_url~v2.98765' }]);
   const url = shareUrl('7434567890123456789');
   const linked = await read(await call(`/api/posts/${draft.id}`, 'PATCH', { url }));
   assert.equal(linked.status, 'published');
+  assert.equal(linked.version, 'silent');
   assert.equal(linked.external_id, '7434567890123456789');
   await read(await post(call, '/api/sync/tiktok'));
   assert.equal(db.prepare('SELECT views FROM stats_snapshots WHERE post_id = ?').get(draft.id).views, 3210);
@@ -215,8 +218,14 @@ test('TikTok inbox checks verification, sends both catalog variants, polls and p
   }));
   assert.equal(pending.status, 'draft');
   assert.equal(pending.processing_status, 'processing');
+  assert.equal(pending.version, 'sfx');
   safe(JSON.stringify(pending));
-  assert.deepEqual(fake.calls.filter(c => c.path.endsWith('/init/')).map(c => c.body), [catalog.videos[0].silent, audio.sfx].map(file => ({
+  const voice = catalog.videos.find(video => video.voice);
+  const narrated = await read(await post(call, `/api/videos/${voice.id}/tiktok/draft`, {
+    version: 'voice', request_id: 'test_request_draft_voice',
+  }));
+  assert.equal(narrated.version, 'voice');
+  assert.deepEqual(fake.calls.filter(c => c.path.endsWith('/init/')).map(c => c.body), [catalog.videos[0].silent, audio.sfx, voice.voice].map(file => ({
     source_info: { source: 'PULL_FROM_URL', video_url: app.base + '/' + file.split('/').map(encodeURIComponent).join('/') },
   })));
 });

@@ -46,15 +46,16 @@
       <section id="videos" aria-label="Video" hidden>
         <div class="stats" id="stats"></div>
         <div class="toolbar video-toolbar">
-          <div class="seg filters" role="group" aria-label="Lọc theo trạng thái" id="filters">
+          <div class="seg filters" role="group" aria-label="Lọc video" id="filters">
             <button type="button" data-f="all" aria-pressed="true">Tất cả</button>
             <button type="button" data-f="todo" aria-pressed="false">Chưa đăng</button>
             <button type="button" data-f="tiktok" aria-pressed="false">Đã đăng TikTok</button>
             <button type="button" data-f="facebook" aria-pressed="false">Đã đăng Facebook</button>
+            <button type="button" data-f="voice" aria-pressed="false">Có lời đọc <span id="voice-count"></span></button>
           </div>
           <div class="library-controls">
             <select id="video-sort" class="field video-sort" aria-label="Sắp xếp video"><option value="order">Thứ tự video</option><option value="views">Nhiều lượt xem nhất</option><option value="recent">Mới đăng</option><option value="todo">Chưa đăng trước</option></select>
-            <div class="seg" role="group" aria-label="Phiên bản âm thanh" id="ver"><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button></div>
+            <div class="seg" role="group" aria-label="Phiên bản âm thanh" id="ver"><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="voice" aria-pressed="false">Lời đọc</button></div>
             <a class="btn icon-btn" id="export" href="/api/export.csv" download data-icon="download" aria-label="Xuất CSV trạng thái" title="Xuất CSV trạng thái"></a>
             <div class="seg view-toggle" role="group" aria-label="Kiểu hiển thị"><button type="button" data-view="list" data-icon="list" aria-label="Danh sách" title="Danh sách" aria-pressed="true"></button><button type="button" data-view="grid" data-icon="grid" aria-label="Lưới" title="Lưới" aria-pressed="false"></button></div>
           </div>
@@ -73,6 +74,10 @@
     <div class="panel empty" id="stats-empty" hidden><p>Chưa có video nào được đánh dấu đã đăng.</p><button class="btn primary" type="button" data-unposted>Mở video chưa đăng</button></div>
     <div id="stats-results" hidden>
       <div class="kpis" id="stats-kpis"></div>
+      <section class="panel chart-panel" aria-labelledby="version-kpis-title">
+        <h2 id="version-kpis-title">Lượt xem trung bình mỗi bài theo phiên bản</h2>
+        <div class="kpis" id="version-kpis"></div>
+      </section>
       <div class="panel chart-panel">
         <h2 id="stats-chart-title">Lượt xem theo ngày</h2>
         <div id="stats-chart"></div>
@@ -82,12 +87,23 @@
         <div id="stats-views-chart"></div>
       </div>
       <div class="panel">
-        <h2>Số liệu theo video</h2>
+        <div class="section-heading stats-heading">
+          <h2>Số liệu theo video</h2>
+          <div class="lbl">
+            <label for="stats-version">Phiên bản</label>
+            <select class="field" id="stats-version">
+              <option value="">Tất cả</option><option value="silent">Không tiếng</option><option value="sfx">Có tiếng nhẹ</option>
+              <option value="voice">Lời đọc</option><option value="unknown">Chưa rõ</option>
+            </select>
+          </div>
+        </div>
+        <p class="note" id="stats-version-empty" hidden>Chưa có bài đăng cho phiên bản này.</p>
         <div class="table-scroll" role="region" aria-label="Số liệu theo video" tabindex="0">
           <table class="report-table" aria-label="Số liệu theo video">
             <thead><tr>
               <th scope="col" aria-sort="ascending"><button data-sort="id">Số<span aria-hidden="true"> ↑</span></button></th>
               <th scope="col"><button data-sort="title">Tiêu đề<span aria-hidden="true"></span></button></th>
+              <th scope="col"><button data-sort="versions">Phiên bản<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="tt_date">Ngày đăng TT<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="fb_date">Ngày đăng FB<span aria-hidden="true"></span></button></th>
               <th scope="col"><button data-sort="tt_views">Lượt xem TT<span aria-hidden="true"></span></button></th>
@@ -180,9 +196,9 @@
     <div class="drawer-scroll">
       <div class="drawer-hero"><div class="player"><video id="player" controls playsinline preload="metadata" aria-label="Trình phát video"></video></div>
         <div class="drawer-facts"><dl id="dlg-meta" class="facts"></dl>
-          <div class="seg" role="group" aria-label="Phiên bản trong trình phát" id="dlg-ver"><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button></div>
+          <div class="seg" role="group" aria-label="Phiên bản trong trình phát" id="dlg-ver"><button type="button" data-v="silent" aria-pressed="false">Không tiếng</button><button type="button" data-v="sfx" aria-pressed="true">Có tiếng nhẹ</button><button type="button" data-v="voice" aria-pressed="false">Lời đọc</button></div>
           <a class="btn" id="dl" download><span data-icon="download"></span>Tải file</a>
-          <p class="note warn" id="nosfx" hidden>Video này chưa có bản có tiếng. Đang dùng bản không tiếng.</p>
+          <p class="note warn" id="version-fallback" hidden></p>
         </div>
       </div>
       <div class="sheet-actions" aria-label="Thao tác nhanh"><button class="btn" type="button" data-sheet="tiktok"><span data-icon="send"></span>Gửi nháp TikTok</button><button class="btn" type="button" data-sheet="facebook"><span data-icon="video"></span>Đăng Facebook</button><button class="btn" type="button" data-sheet="copy"><span data-icon="copy"></span>Sao chép caption</button></div>
@@ -200,7 +216,7 @@
         <form id="tiktok-draft-form">
           <fieldset disabled>
             <label class="lbl">Phiên bản TikTok<select class="field" name="version">
-              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
+              <option value="silent">Không tiếng</option><option value="sfx" selected>Có tiếng nhẹ</option><option value="voice">Lời đọc</option>
             </select></label>
             <button class="btn primary" type="submit" aria-describedby="tiktok-draft-reason">Gửi vào nháp TikTok</button>
           </fieldset>
@@ -218,7 +234,7 @@
         <form id="publish-form" hidden>
           <fieldset>
             <details class="publish-options"><summary>Tùy chọn Reel</summary><label class="lbl">Phiên bản<select class="field" name="version">
-              <option value="sfx">Có tiếng nhẹ</option><option value="silent">Không tiếng</option>
+              <option value="silent">Không tiếng</option><option value="sfx" selected>Có tiếng nhẹ</option><option value="voice">Lời đọc</option>
             </select></label>
             <label class="lbl">Mô tả Reel<textarea name="description"></textarea></label></details>
             <label class="lbl">Thời điểm đăng<select class="field" name="mode">
@@ -253,10 +269,13 @@
 <div class="toast" id="toast" role="status"></div>
 <template id="post-template">
   <div class="post">
-    <label class="check"><input type="checkbox"><span></span></label>
+    <div class="post-heading"><label class="check"><input type="checkbox"><span></span></label><span class="post-version"></span></div>
     <label class="lbl">Link bài đăng<input class="field" type="url" placeholder="https://…"><span class="field-error error" role="status"></span></label>
     <a class="post-link" target="_blank" rel="noopener noreferrer" hidden>Mở bài đăng</a>
     <label class="lbl">Ngày đăng<input class="field" type="date"></label>
+    <label class="lbl manual-version">Phiên bản<select class="field">
+      <option value="">Chưa rõ</option><option value="silent">Không tiếng</option><option value="sfx">Có tiếng nhẹ</option><option value="voice">Lời đọc</option>
+    </select></label>
   </div>
 </template>
 

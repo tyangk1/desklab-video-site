@@ -1,5 +1,5 @@
 import { formatNumber } from './statistics.js';
-import { setBusy, timeLabel } from './ui.js';
+import { availableVersion, setBusy, setVersionSelect, timeLabel, versionBadge } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const callbackMessages = {
@@ -171,13 +171,13 @@ export function setupTikTok(api, { videos, reload, updatePost, renderConnection,
     }
   };
 
+  const selectVersion = preferred => setVersionSelect(version, current, availableVersion(current, preferred));
   return {
     render,
+    selectVersion,
     open(video, preferred) {
       current = video;
-      version.options[0].disabled = !video.sfx;
-      version.options[1].disabled = !video.silent;
-      version.value = (preferred === 'sfx' && video.sfx) || !video.silent ? 'sfx' : 'silent';
+      selectVersion(preferred);
       renderDraft();
     },
     close() { current = null; },
@@ -202,6 +202,7 @@ export function setupTikTok(api, { videos, reload, updatePost, renderConnection,
         button.className = 'btn';
         button.textContent = 'Lưu link bài đã đăng';
         row.append(title, message, input, button);
+        title.insertAdjacentHTML('afterend', versionBadge(post.version));
         row.onsubmit = async event => {
           event.preventDefault();
           setBusy(button, true);

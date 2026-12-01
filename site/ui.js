@@ -30,6 +30,20 @@ export const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" s
 export const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 export const mediaUrl = file => '/' + file.split('/').map(encodeURIComponent).join('/');
 export const platformNames = { tiktok: 'TikTok', facebook: 'Facebook' };
+export const versionNames = { silent: 'Không tiếng', sfx: 'Có tiếng nhẹ', voice: 'Lời đọc', unknown: 'Chưa rõ' };
+export const noVoice = 'Video này chưa có bản lời đọc.';
+export const availableVersion = (video, preferred) => [preferred, 'sfx', 'silent', 'voice'].find(key => video[key]);
+export const versionBadge = version => `<span class="pill version-badge">${versionNames[version ?? 'unknown']}</span>`;
+
+export function setVersionSelect(select, video, version) {
+  for (const option of select.options) {
+    option.disabled = Boolean(option.value) && !video[option.value];
+    if (option.value === 'voice') option.title = video.voice ? '' : noVoice;
+  }
+  select.title = video.voice ? '' : noVoice;
+  select.value = version ?? '';
+}
+
 export const published = (video, platform) => video.posts.filter(post => post.platform === platform && post.status === 'published');
 export const sum = (...values) => values.every(value => value == null) ? null : values.reduce((total, value) => total + (value ?? 0), 0);
 

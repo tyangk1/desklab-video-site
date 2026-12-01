@@ -21,8 +21,8 @@ export function tiktokStore(db, transaction) {
   const saveSetting = db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   const removeSetting = db.prepare('DELETE FROM settings WHERE key = ?');
   const add = db.prepare(`INSERT INTO posts (video_id, platform, url, external_id, posted_at, status,
-    source, note, created_at, updated_at, processing_status)
-    VALUES (?, 'tiktok', ?, ?, ?, ?, 'api', ?, ?, ?, ?) RETURNING *`);
+    source, note, created_at, updated_at, processing_status, version)
+    VALUES (?, 'tiktok', ?, ?, ?, ?, 'api', ?, ?, ?, ?, ?) RETURNING *`);
   const link = db.prepare(`UPDATE posts SET url = COALESCE(url, ?), external_id = ?,
     posted_at = COALESCE(?, posted_at), status = 'published', updated_at = ?
     WHERE id = ? RETURNING *`);
@@ -41,14 +41,14 @@ export function tiktokStore(db, transaction) {
     recover: () => db.exec("UPDATE sync_log SET status = 'interrupted', finished_at = started_at WHERE provider = 'tiktok' AND status = 'running'"),
     matchPost(videoId, post, video, at) {
       return post ? link.get(video.url, video.id, video.posted_at, at, post.id) :
-        add.get(videoId, video.url, video.id, video.posted_at, 'published', null, at, at, null);
+        add.get(videoId, video.url, video.id, video.posted_at, 'published', null, at, at, null, null);
     },
     upload: (...args) => upload.get(...args),
     reserve: (...args) => reserve.run(...args),
     release: (...args) => release.run(...args),
-    saveDraft(accountId, requestId, videoId, publishId, at) {
+    saveDraft(accountId, requestId, videoId, publishId, at, version) {
       return transaction(() => {
-        const post = add.get(videoId, null, null, null, 'draft', `TikTok publish_id: ${publishId}`, at, at, 'processing');
+        const post = add.get(videoId, null, null, null, 'draft', `TikTok publish_id: ${publishId}`, at, at, 'processing', version);
         finish.run(post.id, publishId, accountId, requestId);
         return post;
       });

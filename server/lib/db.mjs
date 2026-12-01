@@ -42,6 +42,12 @@ const migrations = [
   CREATE TABLE umami_days (day TEXT PRIMARY KEY);`,
   facebookMigration,
   tiktokMigration,
+  `ALTER TABLE videos ADD COLUMN voice TEXT;
+  ALTER TABLE posts ADD COLUMN version TEXT CHECK (version IN ('silent', 'sfx', 'voice'));
+  ALTER TABLE facebook_publishes ADD COLUMN version TEXT CHECK (version IN ('silent', 'sfx', 'voice'));
+  UPDATE posts SET version = (
+    SELECT version FROM tiktok_uploads WHERE post_id = posts.id AND version IN ('silent', 'sfx')
+  ) WHERE platform = 'tiktok';`,
 ];
 
 function transaction(db, run) {
@@ -72,18 +78,18 @@ export function openStore(directory, catalog) {
     });
   });
 
-  const upsert = db.prepare(`INSERT INTO videos (id, position, slug, title, caption, hashtags, seconds, mb, silent, sfx, cover)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const upsert = db.prepare(`INSERT INTO videos (id, position, slug, title, caption, hashtags, seconds, mb, silent, sfx, voice, cover)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET position=excluded.position, slug=excluded.slug, title=excluded.title,
     caption=excluded.caption, hashtags=excluded.hashtags, seconds=excluded.seconds, mb=excluded.mb,
-    silent=excluded.silent, sfx=excluded.sfx, cover=excluded.cover`);
+    silent=excluded.silent, sfx=excluded.sfx, voice=excluded.voice, cover=excluded.cover`);
   transaction(db, () => {
     db.exec('UPDATE videos SET position = NULL');
     catalog.videos.forEach((v, position) => upsert.run(v.id, position, v.slug, v.title, v.caption ?? null,
-      v.hashtags ?? null, v.seconds ?? null, v.mb ?? null, v.silent ?? null, v.sfx ?? null, v.cover ?? null));
+      v.hashtags ?? null, v.seconds ?? null, v.mb ?? null, v.silent ?? null, v.sfx ?? null, v.voice ?? null, v.cover ?? null));
   });
 
-  const selectVideos = db.prepare(`SELECT v.id, v.slug, v.title, v.caption, v.hashtags, v.seconds, v.mb, v.silent, v.sfx, v.cover,
+  const selectVideos = db.prepare(`SELECT v.id, v.slug, v.title, v.caption, v.hashtags, v.seconds, v.mb, v.silent, v.sfx, v.voice, v.cover,
     n.memo, n.caption_override FROM videos v LEFT JOIN video_notes n ON n.video_id = v.id
     WHERE v.position IS NOT NULL ORDER BY v.position`);
   const selectPosts = db.prepare("SELECT * FROM posts ORDER BY posted_at DESC, id DESC");
@@ -92,10 +98,10 @@ export function openStore(directory, catalog) {
   const upsertNote = db.prepare(`INSERT INTO video_notes (video_id, memo, caption_override) VALUES (?, ?, ?)
     ON CONFLICT(video_id) DO UPDATE SET memo = excluded.memo, caption_override = excluded.caption_override`);
   const selectPost = db.prepare('SELECT * FROM posts WHERE id = ?');
-  const insertPost = db.prepare(`INSERT INTO posts (video_id, platform, url, posted_at, note, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`);
+  const insertPost = db.prepare(`INSERT INTO posts (video_id, platform, url, posted_at, note, version, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`);
   const updatePost = db.prepare(`UPDATE posts SET platform = ?, url = ?, external_id = ?, posted_at = ?, status = ?,
-    note = ?, updated_at = ? WHERE id = ? RETURNING *`);
+    note = ?, version = ?, updated_at = ? WHERE id = ? RETURNING *`);
   const deletePost = db.prepare('DELETE FROM posts WHERE id = ?');
   const hasPost = db.prepare('SELECT 1 FROM posts WHERE video_id = ? AND platform = ? LIMIT 1');
   const allNotes = db.prepare('SELECT * FROM video_notes ORDER BY video_id');
@@ -144,15 +150,15 @@ export function openStore(directory, catalog) {
 
   function addPost(id, input) {
     const now = new Date().toISOString();
-    return insertPost.get(id, input.platform, input.url ?? null, input.posted_at ?? now, input.note ?? null, now, now);
+    return insertPost.get(id, input.platform, input.url ?? null, input.posted_at ?? now, input.note ?? null, input.version ?? null, now, now);
   }
 
   function changePost(id, changes) {
     return transaction(db, () => {
       const previous = selectPost.get(id);
       if (!previous) return null;
-      const { platform, url, external_id, posted_at, status, note } = { ...previous, ...changes };
-      return updatePost.get(platform, url, external_id, posted_at, status, note, new Date().toISOString(), id);
+      const { platform, url, external_id, posted_at, status, note, version } = { ...previous, ...changes };
+      return updatePost.get(platform, url, external_id, posted_at, status, note, version, new Date().toISOString(), id);
     });
   }
 

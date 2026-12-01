@@ -262,7 +262,7 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
       const prior = db.request(row.account_id, requestId);
       if (prior.status === 'ok') return store.post(prior.post_id);
       const reel = { id: externalId, url: `https://www.facebook.com/reel/${externalId}`, posted_at: schedule ? null : iso() };
-      const post = db.addPost(videoId, reel, schedule ? 'scheduled' : 'published', schedule, processing);
+      const post = db.addPost(videoId, reel, schedule ? 'scheduled' : 'published', schedule, processing, prior.version);
       db.update('ok', externalId, post.id, row.account_id, requestId);
       return post;
     });
@@ -302,7 +302,7 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
         throw new HttpError(409, 'Facebook báo lỗi xử lý Reel. Vui lòng gửi lại.');
       } finally { publishing.delete(lock); }
     }
-    const file = ['sfx', 'silent'].includes(body.version) && video[body.version];
+    const file = ['sfx', 'silent', 'voice'].includes(body.version) && video[body.version];
     if (!file?.startsWith?.('media/')) throw new HttpError(400, 'Phiên bản video không khả dụng.');
     if (!['now', 'schedule'].includes(body.mode)) throw new HttpError(400, 'Chọn cách đăng Reel.');
     const now = Date.now();
@@ -316,7 +316,7 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
       if (!withinQuota(row, schedule ? Date.parse(schedule) : now)) {
         throw new HttpError(429, 'Đã đạt giới hạn 30 Reel trong 24 giờ cho Trang hoặc thời điểm đã chọn.');
       }
-      db.reserve(row.account_id, requestId, videoId, iso(now), schedule ?? iso(now));
+      db.reserve(row.account_id, requestId, videoId, iso(now), schedule ?? iso(now), body.version);
     });
     publishing.add(lock);
     let externalId, finishing = false;

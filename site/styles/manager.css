@@ -153,7 +153,7 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
 .library-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .seg { display: inline-flex; align-items: stretch; min-width: 0; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .seg button { min-height: 30px; padding: 4px 9px; border: 0; border-radius: 6px; background: transparent; white-space: nowrap; }
-.seg button:hover, .seg button[aria-pressed="true"] { background: var(--mint); color: var(--jade-dark); }
+.seg button:hover:not(:disabled), .seg button[aria-pressed="true"]:not(:disabled) { background: var(--mint); color: var(--jade-dark); }
 .seg button[aria-pressed="true"] { font-weight: 650; }
 .filters button[aria-pressed="true"] { background: var(--jade-dark); color: var(--card); }
 .view-toggle button { width: 34px; padding: 0; }

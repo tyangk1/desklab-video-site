@@ -3,7 +3,8 @@ import { compact, sparkline, videoKpis } from './video-stats.js';
 import { setupFacebook } from './facebook.js';
 import { setupTikTok } from './tiktok.js';
 import { cover, platformState, recentSnapshots, renderActivity, renderCalendar, renderQueue, statusBadge, totals } from './dashboard.js';
-import { badge, dateLabel, escape, icon, mediaUrl, platformNames, published, setBusy, showInputDate, timeLabel, vietnamDay } from './ui.js';
+import { availableVersion, badge, dateLabel, escape, icon, mediaUrl, noVoice, platformNames, published, setBusy,
+  setVersionSelect, showInputDate, timeLabel, versionBadge, versionNames, vietnamDay } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'desklab-video-status-v1';
@@ -35,12 +36,12 @@ let snapshots = [];
 const connectionStates = {};
 
 try {
-  if (localStorage.getItem(KEY + '-ver') === 'silent') version = 'silent';
+  const stored = localStorage.getItem(KEY + '-ver');
+  if (['silent', 'sfx', 'voice'].includes(stored)) version = stored;
   if (localStorage.getItem(KEY + '-view') === 'grid') view = 'grid';
 } catch {}
 
 const fullCaption = v => [v.caption, v.hashtags].filter(Boolean).join('\n\n');
-const videoFile = v => (version === 'sfx' && v.sfx) || v.silent;
 
 async function api(path, method = 'GET', body) {
   const options = { method };
@@ -117,11 +118,17 @@ function matches(v) {
   const q = $('q').value.trim().toLowerCase();
   if (filter === 'todo' && published(v, 'tiktok').length && published(v, 'facebook').length) return false;
   if (filter in platformNames && !published(v, filter).length) return false;
+  if (filter === 'voice' && !v.voice) return false;
   return !q || [v.id, v.title, v.caption, v.caption_override, v.hashtags, v.slug].join(' ').toLowerCase().includes(q);
 }
 
 function renderGrid() {
   if (!dashboard) return;
+  const voiceCount = videos.filter(video => video.voice).length;
+  $('voice-count').textContent = `(${voiceCount})`;
+  const voiceButton = $('ver').querySelector('[data-v="voice"]');
+  voiceButton.disabled = !voiceCount;
+  voiceButton.title = voiceCount ? '' : 'Chưa có video nào có lời đọc.';
   const previousFocus = document.activeElement?.closest('.card');
   const list = videos.map((v, i) => [v, i]).filter(([v]) => matches(v));
   const totalViews = v => totals(performance[v.id]).views ?? 0;
@@ -198,6 +205,7 @@ async function flush(video, state) {
 
 function postStats(post) {
   const section = $('post-stats-template').content.firstElementChild.cloneNode(true);
+  section.insertAdjacentHTML('afterbegin', versionBadge(post.version));
   const form = section.querySelector('form');
   const fields = form.querySelector('fieldset');
   const state = section.querySelector('.post-stats-state');
@@ -299,6 +307,14 @@ function renderPosts(video) {
     for (const post of posts.length ? posts : [null]) {
       const row = $('post-template').content.firstElementChild.cloneNode(true);
       const [check, link, date] = row.querySelectorAll('input');
+      const versionSelect = row.querySelector('select');
+      const versionMark = row.querySelector('.post-version');
+      versionSelect.closest('label').hidden = Boolean(post && post.source !== 'manual');
+      versionSelect.setAttribute('aria-label', `Phiên bản bài đăng ${name}`);
+      setVersionSelect(versionSelect, video, post ? post.version : availableVersion(video, version));
+      versionSelect.disabled = inFlight.has(`toggle:${post?.id ?? platform}`);
+      if (!post) versionSelect.dataset.newPostVersion = '';
+      else versionMark.innerHTML = versionBadge(post.version);
       const openLink = row.querySelector('a');
       const setPostLink = value => {
         openLink.hidden = !/^https?:\/\//i.test(value ?? '');
@@ -318,8 +334,9 @@ function renderPosts(video) {
       link.disabled = date.disabled = !post || check.disabled;
       link.closest('label').hidden = date.closest('label').hidden = !post;
       check.onchange = () => {
+        const chosenVersion = versionSelect.value || null;
         inFlight.add(key);
-        check.disabled = link.disabled = date.disabled = true;
+        check.disabled = link.disabled = date.disabled = versionSelect.disabled = true;
         save(video, key, async () => {
           inFlight.add(key);
           try {
@@ -327,7 +344,9 @@ function renderPosts(video) {
               await api(`posts/${post.id}`, 'DELETE', {});
               video.posts = video.posts.filter(p => p.id !== post.id);
             } else {
-              video.posts.push(await api(`videos/${video.id}/posts`, 'POST', { platform, posted_at: vietnamDay(new Date()) }));
+              video.posts.push(await api(`videos/${video.id}/posts`, 'POST', {
+                platform, posted_at: vietnamDay(new Date()), version: chosenVersion,
+              }));
             }
             renderStats();
             renderGrid();
@@ -347,6 +366,10 @@ function renderPosts(video) {
           save(video, `${post.id}:${field}`, async () => {
             Object.assign(post, await api(`posts/${post.id}`, 'PATCH', { [field]: value }));
             if (field === 'url') setPostLink(post.url);
+            if (field === 'version') {
+              versionMark.innerHTML = versionBadge(post.version);
+              if (!$('statistics').hidden) void loadStatistics();
+            }
             if (field === 'posted_at') void refreshDashboard();
           });
         };
@@ -361,6 +384,7 @@ function renderPosts(video) {
           showInputDate(date);
           if (date.validity.valid) update('posted_at', date.value);
         };
+        versionSelect.onchange = () => update('version', versionSelect.value || null);
       }
       row.dataset.platform = platform;
       list.append(row);
@@ -381,20 +405,47 @@ function renderMetrics(video) {
   }));
 }
 
-function setVersionButtons() {
-  for (const group of ['ver', 'dlg-ver']) $(group).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === version)));
+function setVersionButtons(video) {
+  $('ver').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.v === version)));
+  if (!video) return;
+  const selected = availableVersion(video, version);
+  $('dlg-ver').querySelectorAll('button').forEach(button => {
+    const key = button.dataset.v;
+    button.disabled = !video[key];
+    button.title = key === 'voice' && !video.voice ? noVoice : '';
+    button.setAttribute('aria-pressed', String(key === selected));
+  });
 }
 
-function fillPlayer(video) {
-  const file = videoFile(video);
+function showDuration() {
+  const duration = player.readyState >= 1 ? player.duration : NaN;
+  $('dlg-duration').textContent = Number.isFinite(duration) ? `${Math.round(duration)} giây` : '—';
+}
+
+function fillPlayer(video, continuePlayback = false) {
+  const selected = availableVersion(video, version);
+  const file = video[selected];
   const url = mediaUrl(file);
-  if (player.getAttribute('src') !== url) player.src = url;
+  if (player.getAttribute('src') !== url) {
+    const time = continuePlayback ? player.currentTime : 0;
+    const playing = continuePlayback && !player.paused;
+    player.onloadedmetadata = () => {
+      showDuration();
+      if (time && Number.isFinite(player.duration) && time < player.duration) player.currentTime = time;
+      if (playing && dialog.open) player.play().catch(() => {});
+    };
+    player.src = url;
+  }
+  showDuration();
   if (video.cover) player.poster = mediaUrl(video.cover);
   else player.removeAttribute('poster');
   $('dl').href = url;
   $('dl').download = file.split('/').pop();
-  $('nosfx').hidden = !(version === 'sfx' && !video.sfx);
+  const fallback = $('version-fallback');
+  fallback.hidden = version === selected;
+  fallback.textContent = version === selected ? '' : `Chưa có bản ${versionNames[version].toLowerCase()}. Đang dùng bản ${versionNames[selected].toLowerCase()}.`;
 }
+player.ondurationchange = showDuration;
 
 const drawerTabs = [...dialog.querySelectorAll('[role="tab"]')];
 function selectDrawerTab(name, focus = false) {
@@ -420,11 +471,12 @@ function open(index, action, trigger = document.activeElement) {
   $('dlg-number').textContent = v.id;
   $('dlg-title').textContent = v.title;
   $('dlg-meta').innerHTML = [
-    ['clock', 'Thời lượng', v.seconds ? `${Math.round(v.seconds)} giây` : '—'],
+    ['clock', 'Thời lượng', '—'],
     ['expand', 'Kích thước', '1080 × 1920'],
     ['file', 'Dung lượng', v.mb ? `${formatNumber(v.mb)} MB` : '—'],
-  ].map(([symbol, label, value]) => `<div>${icon(symbol)}<dt>${label}</dt><dd>${value}</dd></div>`).join('');
+  ].map(([symbol, label, value]) => `<div>${icon(symbol)}<dt>${label}</dt><dd${symbol === 'clock' ? ' id="dlg-duration"' : ''}>${value}</dd></div>`).join('');
   player.pause();
+  setVersionButtons(v);
   fillPlayer(v);
   $('cap').value = v.caption_override ?? fullCaption(v);
   $('l-tt').textContent = v.links.tiktok;
@@ -525,16 +577,16 @@ $('filters').onclick = e => {
 };
 const pickVersion = e => {
   const button = e.target.closest('[data-v]');
-  if (!button || version === button.dataset.v) return;
+  if (!button || button.disabled || version === button.dataset.v) return;
+  const video = dialog.open ? videos[current] : null;
   version = button.dataset.v;
   try { localStorage.setItem(KEY + '-ver', version); } catch {}
-  setVersionButtons();
-  if (dialog.open) {
-    const playing = !player.paused;
-    const time = player.currentTime;
-    fillPlayer(videos[current]);
-    player.currentTime = time;
-    if (playing) player.play().catch(() => {});
+  setVersionButtons(video);
+  if (video) {
+    fillPlayer(video, true);
+    facebook.selectVersion(version);
+    tiktok.selectVersion(version);
+    dialog.querySelectorAll('[data-new-post-version]').forEach(select => { select.value = availableVersion(video, version); });
   }
 };
 $('ver').onclick = pickVersion;

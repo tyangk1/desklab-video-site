@@ -192,31 +192,34 @@ test('publishes and schedules Reels with hosted media, survives duplicate submit
   const { app, fake, connect, call, connections } = await manager(t, { multiple: false, verifyMedia: true });
   await connect();
   const video = catalog.videos.find(video => video.id === '02');
-  for (const file of [video.sfx, video.silent]) {
+  for (const file of [video.sfx, video.voice]) {
     const path = join(app.MEDIA_DIR, file.slice(6));
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, 'fake video bytes');
   }
   const endpoint = '/api/videos/02/facebook/publish';
   const nowInput = { request_id: 'publish-first-request', mode: 'now', version: 'sfx' };
+  assert.equal((await call('/api/videos/00/facebook/publish', 'POST', { ...nowInput, version: 'voice' })).status, 400);
   const duplicate = await Promise.all([call(endpoint, 'POST', nowInput), call(endpoint, 'POST', nowInput)]);
   assert.ok(duplicate.some(response => response.status === 201));
   const first = await duplicate.find(response => response.status === 201).json();
   assert.equal(first.status, 'published');
   assert.equal(first.source, 'api');
+  assert.equal(first.version, 'sfx');
   const retried = await (await call(endpoint, 'POST', nowInput)).json();
   assert.equal(retried.id, first.id);
   const scheduled = localDate(Date.now() + 3_600_000);
   const second = await (await call(endpoint, 'POST', {
-    request_id: 'publish-second-request', mode: 'schedule', version: 'silent', scheduled_at: scheduled, description: 'Mô tả Reel #DeskLab',
+    request_id: 'publish-second-request', mode: 'schedule', version: 'voice', scheduled_at: scheduled, description: 'Mô tả Reel #DeskLab',
   })).json();
   assert.equal(second.status, 'scheduled');
+  assert.equal(second.version, 'voice');
   assert.equal(second.scheduled_at, new Date(scheduled + ':00+07:00').toISOString());
   const flows = fake.calls.filter(call => call.method === 'POST');
   assert.deepEqual(flows.map(call => call.form.upload_phase ?? 'upload'), ['start', 'upload', 'finish', 'start', 'upload', 'finish']);
   assert.equal(flows[1].auth, 'OAuth ' + pageToken);
   assert.equal(flows[1].fileUrl, app.base + '/' + video.sfx.split('/').map(encodeURIComponent).join('/'));
-  assert.equal(flows[4].fileUrl, app.base + '/' + video.silent.split('/').map(encodeURIComponent).join('/'));
+  assert.equal(flows[4].fileUrl, app.base + '/' + video.voice.split('/').map(encodeURIComponent).join('/'));
   assert.equal(flows[2].form.video_state, 'PUBLISHED');
   assert.equal(flows[2].form.scheduled_publish_time, undefined);
   assert.match(flows[2].form.description, /Luyện thử miễn phí: .*utm_content=fb-02/);
@@ -243,7 +246,8 @@ test('validates the Vietnam schedule window and enforces the rolling publish log
   assert.equal((await call(endpoint, 'POST', { ...body, scheduled_at: localDate(Date.now()) })).status, 400);
   const db = new DatabaseSync(join(app.DATA_DIR, 'manager.db'));
   try {
-    const add = db.prepare("INSERT INTO facebook_publishes VALUES ('101', ?, '02', ?, ?, 'ok', NULL, NULL)");
+    const add = db.prepare(`INSERT INTO facebook_publishes (account_id, request_id, video_id, started_at, publish_at, status)
+      VALUES ('101', ?, '02', ?, ?, 'ok')`);
     const started = new Date().toISOString();
     const future = new Date(Date.now() + 2 * dayMs).toISOString();
     for (let i = 0; i < 30; i++) add.run(`previous-${i}`, started, future);
@@ -254,6 +258,30 @@ test('validates the Vietnam schedule window and enforces the rolling publish log
     assert.equal((await call(endpoint, 'POST', { ...body, scheduled_at: localDate(Date.parse(future)) })).status, 429);
     assert.equal(fake.calls.filter(call => call.method === 'POST').length, 0);
   } finally { db.close(); }
+});
+
+test('keeps the uploaded voice version when recovering a Facebook publish after an uncertain response', async t => {
+  let finished;
+  const { call, connect, fake } = await manager(t, { multiple: false, reply({ form, path, query }) {
+    if (form.upload_phase === 'finish') {
+      finished = form.video_id;
+      return [503, {}];
+    }
+    if (finished && path === `/${finished}` && query.fields === 'status') {
+      return [200, { status: { video_status: 'ready', publishing_phase: { publish_status: 'published' } } }];
+    }
+    return null;
+  } });
+  await connect();
+  const endpoint = '/api/videos/02/facebook/publish';
+  const input = { request_id: 'recover-voice-publish', mode: 'now', version: 'voice' };
+  assert.equal((await call(endpoint, 'POST', input)).status, 502);
+  const retry = await call(endpoint, 'POST', { ...input, version: 'sfx' });
+  assert.equal(retry.status, 201);
+  const recovered = await retry.json();
+  assert.equal(recovered.version, 'voice');
+  assert.equal(recovered.status, 'published');
+  assert.equal(fake.calls.filter(call => call.fileUrl).length, 1);
 });
 
 test('serves Vietnamese privacy and terms with English summaries publicly even without a manager password', async t => {

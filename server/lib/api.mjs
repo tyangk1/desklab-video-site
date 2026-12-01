@@ -60,6 +60,10 @@ function postFields(body, create) {
   if (Object.hasOwn(body, 'url')) fields.url = postUrl(body.url);
   if (Object.hasOwn(body, 'posted_at')) fields.posted_at = postDate(body.posted_at);
   if (Object.hasOwn(body, 'note')) fields.note = text(body.note, 'note');
+  if (Object.hasOwn(body, 'version')) {
+    if (body.version !== null && !['silent', 'sfx', 'voice'].includes(body.version)) invalid('version');
+    fields.version = body.version;
+  }
   if (!create && Object.hasOwn(body, 'external_id')) fields.external_id = text(body.external_id, 'external_id');
   if (!create && Object.hasOwn(body, 'status')) {
     if (typeof body.status !== 'string' || !body.status.trim()) invalid('status');
@@ -136,9 +140,12 @@ export function createApi({ store, built, publicBaseUrl, env, umami, facebook, t
         return json(res, 200, store.stats(statsPostId));
       }
       if (path === '/api/stats/summary') {
-        const range = new URLSearchParams(req.url.split('?')[1]).get('range') ?? '30';
+        const params = new URLSearchParams(req.url.split('?')[1]);
+        const range = params.get('range') ?? '30';
+        const version = params.get('version');
         if (!ranges.includes(range)) invalid('range');
-        return json(res, 200, summarize(store, store.videos(), range, undefined, web));
+        if (version !== null && !['silent', 'sfx', 'voice', 'unknown'].includes(version)) invalid('version');
+        return json(res, 200, summarize(store, store.videos(), range, undefined, web, version));
       }
       if (path === '/api/export.csv') {
         const videos = store.videos();

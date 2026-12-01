@@ -1,5 +1,5 @@
 globalThis.DESKLAB_MANAGER = {
- "built": "2026-12-01T07:38:56.296Z",
+ "built": "2026-12-01T10:54:57.743Z",
  "videos": [
   {
    "id": "00",
@@ -27,6 +27,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 0.986,
    "silent": "media/cases/01-so-dang-chu-khong-cong-duoc.mp4",
    "sfx": "media/cases-sfx/01-so-dang-chu-khong-cong-duoc.mp4",
+   "voice": "media/cases-voice/01-so-dang-chu-khong-cong-duoc.mp4",
    "cover": "media/cases/01-so-dang-chu-khong-cong-duoc.jpg"
   },
   {
@@ -41,6 +42,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.452,
    "silent": "media/cases/02-vlookup-xlookup-na-khoang-trang.mp4",
    "sfx": "media/cases-sfx/02-vlookup-xlookup-na-khoang-trang.mp4",
+   "voice": "media/cases-voice/02-vlookup-xlookup-na-khoang-trang.mp4",
    "cover": "media/cases/02-vlookup-xlookup-na-khoang-trang.jpg"
   },
   {
@@ -55,6 +57,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 0.872,
    "silent": "media/cases/03-cong-thuc-khong-tu-tinh.mp4",
    "sfx": "media/cases-sfx/03-cong-thuc-khong-tu-tinh.mp4",
+   "voice": "media/cases-voice/03-cong-thuc-khong-tu-tinh.mp4",
    "cover": "media/cases/03-cong-thuc-khong-tu-tinh.jpg"
   },
   {
@@ -69,6 +72,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.149,
    "silent": "media/cases/04-ngay-dang-chu-bi-dao-ngay-thang.mp4",
    "sfx": "media/cases-sfx/04-ngay-dang-chu-bi-dao-ngay-thang.mp4",
+   "voice": "media/cases-voice/04-ngay-dang-chu-bi-dao-ngay-thang.mp4",
    "cover": "media/cases/04-ngay-dang-chu-bi-dao-ngay-thang.jpg"
   },
   {
@@ -83,6 +87,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 0.938,
    "silent": "media/cases/05-loc-danh-dau-du-lieu-trung-lap.mp4",
    "sfx": "media/cases-sfx/05-loc-danh-dau-du-lieu-trung-lap.mp4",
+   "voice": "media/cases-voice/05-loc-danh-dau-du-lieu-trung-lap.mp4",
    "cover": "media/cases/05-loc-danh-dau-du-lieu-trung-lap.jpg"
   },
   {
@@ -97,6 +102,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.071,
    "silent": "media/cases/06-file-excel-cham-tinh-lau.mp4",
    "sfx": "media/cases-sfx/06-file-excel-cham-tinh-lau.mp4",
+   "voice": "media/cases-voice/06-file-excel-cham-tinh-lau.mp4",
    "cover": "media/cases/06-file-excel-cham-tinh-lau.jpg"
   },
   {
@@ -111,6 +117,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.061,
    "silent": "media/cases/07-tach-ho-ten-dem-ten-chuan-hoa-chu-hoa.mp4",
    "sfx": "media/cases-sfx/07-tach-ho-ten-dem-ten-chuan-hoa-chu-hoa.mp4",
+   "voice": "media/cases-voice/07-tach-ho-ten-dem-ten-chuan-hoa-chu-hoa.mp4",
    "cover": "media/cases/07-tach-ho-ten-dem-ten-chuan-hoa-chu-hoa.jpg"
   },
   {
@@ -125,6 +132,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.051,
    "silent": "media/cases/08-doi-chieu-hai-danh-sach.mp4",
    "sfx": "media/cases-sfx/08-doi-chieu-hai-danh-sach.mp4",
+   "voice": "media/cases-voice/08-doi-chieu-hai-danh-sach.mp4",
    "cover": "media/cases/08-doi-chieu-hai-danh-sach.jpg"
   },
   {
@@ -139,6 +147,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.192,
    "silent": "media/cases/09-tong-hop-theo-thang-chi-nhanh.mp4",
    "sfx": "media/cases-sfx/09-tong-hop-theo-thang-chi-nhanh.mp4",
+   "voice": "media/cases-voice/09-tong-hop-theo-thang-chi-nhanh.mp4",
    "cover": "media/cases/09-tong-hop-theo-thang-chi-nhanh.jpg"
   },
   {
@@ -153,6 +162,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.094,
    "silent": "media/cases/10-tra-cuu-bang-hai-chieu.mp4",
    "sfx": "media/cases-sfx/10-tra-cuu-bang-hai-chieu.mp4",
+   "voice": "media/cases-voice/10-tra-cuu-bang-hai-chieu.mp4",
    "cover": "media/cases/10-tra-cuu-bang-hai-chieu.jpg"
   },
   {
@@ -167,6 +177,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.326,
    "silent": "media/cases/11-tong-hop-phieu-dang-ky-theo-phong-ban.mp4",
    "sfx": "media/cases-sfx/11-tong-hop-phieu-dang-ky-theo-phong-ban.mp4",
+   "voice": "media/cases-voice/11-tong-hop-phieu-dang-ky-theo-phong-ban.mp4",
    "cover": "media/cases/11-tong-hop-phieu-dang-ky-theo-phong-ban.jpg"
   },
   {
@@ -181,6 +192,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.302,
    "silent": "media/cases/12-top-san-pham-ban-chay.mp4",
    "sfx": "media/cases-sfx/12-top-san-pham-ban-chay.mp4",
+   "voice": "media/cases-voice/12-top-san-pham-ban-chay.mp4",
    "cover": "media/cases/12-top-san-pham-ban-chay.jpg"
   },
   {
@@ -195,6 +207,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.571,
    "silent": "media/cases/13-cham-cong-dem-ngay-cong-nghi-phep-di-muon.mp4",
    "sfx": "media/cases-sfx/13-cham-cong-dem-ngay-cong-nghi-phep-di-muon.mp4",
+   "voice": "media/cases-voice/13-cham-cong-dem-ngay-cong-nghi-phep-di-muon.mp4",
    "cover": "media/cases/13-cham-cong-dem-ngay-cong-nghi-phep-di-muon.jpg"
   },
   {
@@ -209,6 +222,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.011,
    "silent": "media/cases/14-tinh-luong-theo-ngay-cong-thuc-te.mp4",
    "sfx": "media/cases-sfx/14-tinh-luong-theo-ngay-cong-thuc-te.mp4",
+   "voice": "media/cases-voice/14-tinh-luong-theo-ngay-cong-thuc-te.mp4",
    "cover": "media/cases/14-tinh-luong-theo-ngay-cong-thuc-te.jpg"
   },
   {
@@ -223,6 +237,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.247,
    "silent": "media/cases/15-so-ngay-phep-nam-con-lai.mp4",
    "sfx": "media/cases-sfx/15-so-ngay-phep-nam-con-lai.mp4",
+   "voice": "media/cases-voice/15-so-ngay-phep-nam-con-lai.mp4",
    "cover": "media/cases/15-so-ngay-phep-nam-con-lai.jpg"
   },
   {
@@ -237,6 +252,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.296,
    "silent": "media/cases/16-doanh-so-theo-nhan-vien-kinh-doanh.mp4",
    "sfx": "media/cases-sfx/16-doanh-so-theo-nhan-vien-kinh-doanh.mp4",
+   "voice": "media/cases-voice/16-doanh-so-theo-nhan-vien-kinh-doanh.mp4",
    "cover": "media/cases/16-doanh-so-theo-nhan-vien-kinh-doanh.jpg"
   },
   {
@@ -251,6 +267,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.1,
    "silent": "media/cases/17-hoa-hong-thuong-theo-bac-doanh-so.mp4",
    "sfx": "media/cases-sfx/17-hoa-hong-thuong-theo-bac-doanh-so.mp4",
+   "voice": "media/cases-voice/17-hoa-hong-thuong-theo-bac-doanh-so.mp4",
    "cover": "media/cases/17-hoa-hong-thuong-theo-bac-doanh-so.jpg"
   },
   {
@@ -265,6 +282,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.276,
    "silent": "media/cases/18-doi-chieu-don-dat-va-don-giao.mp4",
    "sfx": "media/cases-sfx/18-doi-chieu-don-dat-va-don-giao.mp4",
+   "voice": "media/cases-voice/18-doi-chieu-don-dat-va-don-giao.mp4",
    "cover": "media/cases/18-doi-chieu-don-dat-va-don-giao.jpg"
   },
   {
@@ -279,6 +297,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.382,
    "silent": "media/cases/19-tong-hop-cong-no-phai-thu.mp4",
    "sfx": "media/cases-sfx/19-tong-hop-cong-no-phai-thu.mp4",
+   "voice": "media/cases-voice/19-tong-hop-cong-no-phai-thu.mp4",
    "cover": "media/cases/19-tong-hop-cong-no-phai-thu.jpg"
   },
   {
@@ -293,6 +312,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.296,
    "silent": "media/cases/20-tuoi-no-qua-han.mp4",
    "sfx": "media/cases-sfx/20-tuoi-no-qua-han.mp4",
+   "voice": "media/cases-voice/20-tuoi-no-qua-han.mp4",
    "cover": "media/cases/20-tuoi-no-qua-han.jpg"
   },
   {
@@ -307,6 +327,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.072,
    "silent": "media/cases/21-so-chi-tiet-cong-no-theo-khach.mp4",
    "sfx": "media/cases-sfx/21-so-chi-tiet-cong-no-theo-khach.mp4",
+   "voice": "media/cases-voice/21-so-chi-tiet-cong-no-theo-khach.mp4",
    "cover": "media/cases/21-so-chi-tiet-cong-no-theo-khach.jpg"
   },
   {
@@ -321,6 +342,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.21,
    "silent": "media/cases/22-doi-chieu-so-tien-gui-voi-sao-ke.mp4",
    "sfx": "media/cases-sfx/22-doi-chieu-so-tien-gui-voi-sao-ke.mp4",
+   "voice": "media/cases-voice/22-doi-chieu-so-tien-gui-voi-sao-ke.mp4",
    "cover": "media/cases/22-doi-chieu-so-tien-gui-voi-sao-ke.jpg"
   },
   {
@@ -335,6 +357,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.781,
    "silent": "media/cases/23-cong-no-theo-nhan-vien-kinh-doanh.mp4",
    "sfx": "media/cases-sfx/23-cong-no-theo-nhan-vien-kinh-doanh.mp4",
+   "voice": "media/cases-voice/23-cong-no-theo-nhan-vien-kinh-doanh.mp4",
    "cover": "media/cases/23-cong-no-theo-nhan-vien-kinh-doanh.jpg"
   },
   {
@@ -349,6 +372,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.167,
    "silent": "media/cases/24-nhap-xuat-ton-theo-ma-hang.mp4",
    "sfx": "media/cases-sfx/24-nhap-xuat-ton-theo-ma-hang.mp4",
+   "voice": "media/cases-voice/24-nhap-xuat-ton-theo-ma-hang.mp4",
    "cover": "media/cases/24-nhap-xuat-ton-theo-ma-hang.jpg"
   },
   {
@@ -363,6 +387,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.345,
    "silent": "media/cases/25-doi-chieu-ton-kho-kiem-ke.mp4",
    "sfx": "media/cases-sfx/25-doi-chieu-ton-kho-kiem-ke.mp4",
+   "voice": "media/cases-voice/25-doi-chieu-ton-kho-kiem-ke.mp4",
    "cover": "media/cases/25-doi-chieu-ton-kho-kiem-ke.jpg"
   },
   {
@@ -377,6 +402,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.034,
    "silent": "media/cases/26-hang-duoi-muc-ton-toi-thieu.mp4",
    "sfx": "media/cases-sfx/26-hang-duoi-muc-ton-toi-thieu.mp4",
+   "voice": "media/cases-voice/26-hang-duoi-muc-ton-toi-thieu.mp4",
    "cover": "media/cases/26-hang-duoi-muc-ton-toi-thieu.jpg"
   },
   {
@@ -391,6 +417,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.311,
    "silent": "media/cases/27-theo-doi-don-mua-hang-da-ve-chua-ve.mp4",
    "sfx": "media/cases-sfx/27-theo-doi-don-mua-hang-da-ve-chua-ve.mp4",
+   "voice": "media/cases-voice/27-theo-doi-don-mua-hang-da-ve-chua-ve.mp4",
    "cover": "media/cases/27-theo-doi-don-mua-hang-da-ve-chua-ve.jpg"
   },
   {
@@ -405,6 +432,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.153,
    "silent": "media/cases/28-tuoi-ton-kho-hang-cham-xuat.mp4",
    "sfx": "media/cases-sfx/28-tuoi-ton-kho-hang-cham-xuat.mp4",
+   "voice": "media/cases-voice/28-tuoi-ton-kho-hang-cham-xuat.mp4",
    "cover": "media/cases/28-tuoi-ton-kho-hang-cham-xuat.jpg"
   },
   {
@@ -419,6 +447,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.524,
    "silent": "media/cases/29-bang-khau-hao-tscd-duong-thang.mp4",
    "sfx": "media/cases-sfx/29-bang-khau-hao-tscd-duong-thang.mp4",
+   "voice": "media/cases-voice/29-bang-khau-hao-tscd-duong-thang.mp4",
    "cover": "media/cases/29-bang-khau-hao-tscd-duong-thang.jpg"
   },
   {
@@ -433,6 +462,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.131,
    "silent": "media/cases/30-tham-nien-va-phu-cap-theo-bac.mp4",
    "sfx": "media/cases-sfx/30-tham-nien-va-phu-cap-theo-bac.mp4",
+   "voice": "media/cases-voice/30-tham-nien-va-phu-cap-theo-bac.mp4",
    "cover": "media/cases/30-tham-nien-va-phu-cap-theo-bac.jpg"
   },
   {
@@ -447,6 +477,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.601,
    "silent": "media/cases/31-tru-bhxh-bhyt-bhtn-phan-nguoi-lao-dong.mp4",
    "sfx": "media/cases-sfx/31-tru-bhxh-bhyt-bhtn-phan-nguoi-lao-dong.mp4",
+   "voice": "media/cases-voice/31-tru-bhxh-bhyt-bhtn-phan-nguoi-lao-dong.mp4",
    "cover": "media/cases/31-tru-bhxh-bhyt-bhtn-phan-nguoi-lao-dong.jpg"
   },
   {
@@ -461,6 +492,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.113,
    "silent": "media/cases/32-thue-tncn-luy-tien-tung-phan.mp4",
    "sfx": "media/cases-sfx/32-thue-tncn-luy-tien-tung-phan.mp4",
+   "voice": "media/cases-voice/32-thue-tncn-luy-tien-tung-phan.mp4",
    "cover": "media/cases/32-thue-tncn-luy-tien-tung-phan.jpg"
   },
   {
@@ -475,6 +507,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.245,
    "silent": "media/cases/33-lo-hang-tre-eta.mp4",
    "sfx": "media/cases-sfx/33-lo-hang-tre-eta.mp4",
+   "voice": "media/cases-voice/33-lo-hang-tre-eta.mp4",
    "cover": "media/cases/33-lo-hang-tre-eta.jpg"
   },
   {
@@ -489,6 +522,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.218,
    "silent": "media/cases/34-doi-chieu-invoice-packing-list.mp4",
    "sfx": "media/cases-sfx/34-doi-chieu-invoice-packing-list.mp4",
+   "voice": "media/cases-voice/34-doi-chieu-invoice-packing-list.mp4",
    "cover": "media/cases/34-doi-chieu-invoice-packing-list.jpg"
   },
   {
@@ -503,6 +537,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.183,
    "silent": "media/cases/35-otif-ty-le-giao-dung-han-du-hang.mp4",
    "sfx": "media/cases-sfx/35-otif-ty-le-giao-dung-han-du-hang.mp4",
+   "voice": "media/cases-voice/35-otif-ty-le-giao-dung-han-du-hang.mp4",
    "cover": "media/cases/35-otif-ty-le-giao-dung-han-du-hang.jpg"
   },
   {
@@ -517,6 +552,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.249,
    "silent": "media/cases/36-chi-phi-theo-lo-de-nghi-thanh-toan.mp4",
    "sfx": "media/cases-sfx/36-chi-phi-theo-lo-de-nghi-thanh-toan.mp4",
+   "voice": "media/cases-voice/36-chi-phi-theo-lo-de-nghi-thanh-toan.mp4",
    "cover": "media/cases/36-chi-phi-theo-lo-de-nghi-thanh-toan.jpg"
   },
   {
@@ -531,6 +567,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.134,
    "silent": "media/cases/37-trong-luong-tinh-cuoc-hang-air.mp4",
    "sfx": "media/cases-sfx/37-trong-luong-tinh-cuoc-hang-air.mp4",
+   "voice": "media/cases-voice/37-trong-luong-tinh-cuoc-hang-air.mp4",
    "cover": "media/cases/37-trong-luong-tinh-cuoc-hang-air.jpg"
   },
   {
@@ -545,6 +582,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 0.893,
    "silent": "media/cases/38-tra-bang-cuoc-theo-moc-can.mp4",
    "sfx": "media/cases-sfx/38-tra-bang-cuoc-theo-moc-can.mp4",
+   "voice": "media/cases-voice/38-tra-bang-cuoc-theo-moc-can.mp4",
    "cover": "media/cases/38-tra-bang-cuoc-theo-moc-can.jpg"
   },
   {
@@ -559,6 +597,7 @@ globalThis.DESKLAB_MANAGER = {
    "mb": 1.182,
    "silent": "media/cases/39-cbm-va-cuoc-hang-le-lcl.mp4",
    "sfx": "media/cases-sfx/39-cbm-va-cuoc-hang-le-lcl.mp4",
+   "voice": "media/cases-voice/39-cbm-va-cuoc-hang-le-lcl.mp4",
    "cover": "media/cases/39-cbm-va-cuoc-hang-le-lcl.jpg"
   }
  ]
