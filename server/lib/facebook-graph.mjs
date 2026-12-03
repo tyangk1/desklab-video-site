@@ -33,7 +33,11 @@ export function facebookGraph(env) {
     }
     if (!response.ok || !data || data.error) {
       const code = Number(data?.error?.code) || undefined;
-      throw new GraphError(code, response.status >= 500 || !code || data?.error?.is_transient === true);
+      const error = new GraphError(code, response.status >= 500 || !code || data?.error?.is_transient === true);
+      // Meta's own error fields only (never the request, so no token): logged when a publish fails.
+      const e = data?.error ?? {};
+      error.detail = `http=${response.status} subcode=${e.error_subcode ?? ''} type=${e.type ?? ''} trace=${e.fbtrace_id ?? ''} ${String(e.error_user_msg ?? e.message ?? '').slice(0, 200)}`;
+      throw error;
     }
     return data;
   }
@@ -71,12 +75,15 @@ export function facebookGraph(env) {
 
   async function upload(uploadUrl, videoId, token, fileUrl) {
     let url;
-    try { url = new URL(uploadUrl, uploadBase); } catch { throw new GraphError(); }
+    const rejected = detail => Object.assign(new GraphError(), { detail });
+    try { url = new URL(uploadUrl, uploadBase); } catch { throw rejected('upload_url not a URL'); }
     if (url.origin !== uploadBase.origin || url.username || url.password ||
-        !new RegExp(`^/video-upload/(?:v\\d+\\.\\d+/)?${videoId}/?$`).test(url.pathname)) throw new GraphError();
+        !new RegExp(`^/video-upload/(?:v\\d+\\.\\d+/)?${videoId}/?$`).test(url.pathname)) {
+      throw rejected(`unexpected upload_url ${url.origin}${url.pathname}`);
+    }
     const result = await request(url, { method: 'POST', signal: AbortSignal.timeout(60_000),
       headers: { Authorization: `OAuth ${token}`, file_url: fileUrl } });
-    if (result.success !== true) throw new GraphError();
+    if (result.success !== true) throw rejected(`upload answered without success (keys ${Object.keys(result).join(',')})`);
   }
   return { graph, list, upload, version };
 }

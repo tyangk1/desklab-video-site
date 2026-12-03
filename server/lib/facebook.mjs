@@ -337,6 +337,8 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
       if (result.success !== true) throw new GraphError(100);
       return complete(row, requestId, videoId, externalId, schedule);
     } catch (error) {
+      console.error(`Facebook publish failed for video ${videoId} (${finishing ? 'finish' : externalId ? 'upload' : 'start'}): ` +
+        `code=${error?.code ?? ''} ${error?.detail ?? error?.message ?? ''}`.trim());
       graphFailure(error, row);
       if (finishing && (!(error instanceof GraphError) || error.uncertain)) throw new HttpError(502, uncertain);
       db.update('failed', externalId ?? null, null, row.account_id, requestId);
