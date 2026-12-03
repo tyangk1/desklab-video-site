@@ -36,7 +36,9 @@ export function facebookGraph(env) {
       const error = new GraphError(code, response.status >= 500 || !code || data?.error?.is_transient === true);
       // Meta's own error fields only (never the request, so no token): logged when a publish fails.
       const e = data?.error ?? {};
-      error.detail = `http=${response.status} subcode=${e.error_subcode ?? ''} type=${e.type ?? ''} trace=${e.fbtrace_id ?? ''} ${String(e.error_user_msg ?? e.message ?? '').slice(0, 200)}`;
+      error.detail = `http=${response.status} subcode=${e.error_subcode ?? ''} type=${e.type ?? ''} trace=${e.fbtrace_id ?? ''} ${String(e.error_user_msg ?? e.message ?? '').slice(0, 200)}` +
+        // The upload host (rupload) answers errors as {debug_info: {type, message}} instead of {error}.
+        (data?.error ? '' : ` body=${JSON.stringify(data ?? null).slice(0, 300)}`);
       throw error;
     }
     return data;
