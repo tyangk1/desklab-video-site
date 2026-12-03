@@ -65,6 +65,8 @@ export function createApp(env = process.env) {
     const read = req.method === 'GET' || req.method === 'HEAD';
     try {
       if (path === '/healthz' && read) return send(res, 200, 'ok');
+      // Public so Facebook's file_url fetcher (which honours robots.txt) may pull /media/ for Reels; pages stay noindex.
+      if (path === '/robots.txt' && read) return send(res, 200, 'User-agent: *\nAllow: /media/\nDisallow: /\n');
       if (path === '/style.css' && read) return await serveFile(req, res, site, 'style.css');
       if ((path === '/privacy' || path === '/terms') && read) return await serveFile(req, res, site, path.slice(1) + '.html');
       if (read && path === tiktok.verificationFile?.path) return send(res, 200, tiktok.verificationFile.content);

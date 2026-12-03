@@ -56,6 +56,10 @@ test('fails closed for all protected routes without a password', async t => {
   assert.equal(health.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(health.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  // Facebook's Reel file_url fetcher honours robots.txt: it must be public and allow /media/ only.
+  const robots = await fetch(`${base}/robots.txt`, { redirect: 'manual' });
+  assert.equal(robots.status, 200);
+  assert.equal(await robots.text(), 'User-agent: *\nAllow: /media/\nDisallow: /\n');
 });
 
 test('signs in with a correct password, rejects a wrong password and clears the cookie at logout', async t => {
