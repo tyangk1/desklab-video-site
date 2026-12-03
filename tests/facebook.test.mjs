@@ -315,3 +315,29 @@ test('shows dashboard deltas and view history from manual snapshots when Umami i
   assert.equal(summary.series.at(-1).tt, 12300);
   assert.doesNotMatch(await (await call('/api/export.csv')).text(), /luot_vao_web/);
 });
+
+test('when Facebook cannot fetch file_url (robots.txt), the same upload session gets the file bytes from the media folder', async t => {
+  const refused = [422, { debug_info: { retriable: false, type: 'FileUrlProcessingError',
+    message: 'Unable to fetch media from URL, got status code: 403 Restricted by robots.txt' } }];
+  const { app, fake, connect, call } = await manager(t, {
+    multiple: false, reply: call => call.path.startsWith('/video-upload/') && call.fileUrl ? refused : null,
+  });
+  await connect();
+  const video = catalog.videos.find(video => video.id === '02');
+  const path = join(app.MEDIA_DIR, video.voice.slice(6));
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, 'fake voice video bytes');
+  const response = await call('/api/videos/02/facebook/publish', 'POST', {
+    request_id: 'fallback-bytes-request', mode: 'schedule', version: 'voice', scheduled_at: localDate(Date.now() + 3_600_000),
+  });
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).status, 'scheduled');
+  const uploads = fake.calls.filter(call => call.path.startsWith('/video-upload/'));
+  assert.equal(uploads.length, 2);
+  assert.ok(uploads[0].fileUrl);
+  assert.equal(uploads[1].path, uploads[0].path);
+  assert.equal(uploads[1].fileUrl, undefined);
+  assert.equal(uploads[1].offset, '0');
+  assert.equal(uploads[1].bytes.toString(), 'fake voice video bytes');
+  assert.equal(uploads[1].fileSize, String(Buffer.byteLength('fake voice video bytes')));
+});

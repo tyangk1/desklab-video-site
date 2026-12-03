@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path';
 import { HttpError, json, redirect } from './http.mjs';
 import { oauthState, stateLifetime, tokenVault } from './facebook-auth.mjs';
 import { facebookGraph, GraphError, reconnectMessage, scopes } from './facebook-graph.mjs';
@@ -326,7 +327,7 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
       if (!graphId(started.video_id) || typeof started.upload_url !== 'string') throw new GraphError();
       externalId = started.video_id;
       checkCurrent(row);
-      await upload(started.upload_url, externalId, token, fileUrl);
+      await upload(started.upload_url, externalId, token, fileUrl, join(resolve(env.MEDIA_DIR || './media'), file.slice('media/'.length)));
       checkCurrent(row);
       if (schedule) scheduledTime(body.scheduled_at, Date.now());
       db.update('finishing', externalId, null, row.account_id, requestId);

@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { HttpError } from './http.mjs';
 
 export const graphVersion = 'v27.0';
@@ -39,6 +40,7 @@ export function facebookGraph(env) {
       error.detail = `http=${response.status} subcode=${e.error_subcode ?? ''} type=${e.type ?? ''} trace=${e.fbtrace_id ?? ''} ${String(e.error_user_msg ?? e.message ?? '').slice(0, 200)}` +
         // The upload host (rupload) answers errors as {debug_info: {type, message}} instead of {error}.
         (data?.error ? '' : ` body=${JSON.stringify(data ?? null).slice(0, 300)}`);
+      error.debugType = data?.debug_info?.type;
       throw error;
     }
     return data;
@@ -75,7 +77,19 @@ export function facebookGraph(env) {
     } while (true);
   }
 
-  async function upload(uploadUrl, videoId, token, fileUrl) {
+  // file_url first; if Facebook cannot fetch it (FileUrlProcessingError, e.g. a cached robots.txt), send the bytes of the
+  // same file from the media folder to the same upload session (Meta's "upload a local file" form).
+  async function upload(uploadUrl, videoId, token, fileUrl, localFile) {
+    try {
+      return await uploadFrom(uploadUrl, videoId, token, { file_url: fileUrl });
+    } catch (error) {
+      if (error?.debugType !== 'FileUrlProcessingError' || !localFile) throw error;
+      const bytes = await readFile(localFile);
+      return uploadFrom(uploadUrl, videoId, token, { offset: '0', file_size: String(bytes.byteLength) }, bytes);
+    }
+  }
+
+  async function uploadFrom(uploadUrl, videoId, token, headers, body) {
     let url;
     const rejected = detail => Object.assign(new GraphError(), { detail });
     try { url = new URL(uploadUrl, uploadBase); } catch { throw rejected('upload_url not a URL'); }
@@ -83,8 +97,8 @@ export function facebookGraph(env) {
         !new RegExp(`^/video-upload/(?:v\\d+\\.\\d+/)?${videoId}/?$`).test(url.pathname)) {
       throw rejected(`unexpected upload_url ${url.origin}${url.pathname}`);
     }
-    const result = await request(url, { method: 'POST', signal: AbortSignal.timeout(60_000),
-      headers: { Authorization: `OAuth ${token}`, file_url: fileUrl } });
+    const result = await request(url, { method: 'POST', signal: AbortSignal.timeout(120_000),
+      headers: { Authorization: `OAuth ${token}`, ...headers }, body });
     if (result.success !== true) throw rejected(`upload answered without success (keys ${Object.keys(result).join(',')})`);
   }
   return { graph, list, upload, version };

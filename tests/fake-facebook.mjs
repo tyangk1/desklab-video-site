@@ -30,7 +30,8 @@ export async function fakeFacebook({ multiple = true, reels = [], verifyMedia = 
       const path = url.pathname.replace(/^\/v\d+\.\d+/, '');
       const query = Object.fromEntries(url.searchParams);
       const form = Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
-      const call = { path, url, query, form, method: req.method, auth: req.headers.authorization, fileUrl: req.headers.file_url };
+      const call = { path, url, query, form, method: req.method, auth: req.headers.authorization, fileUrl: req.headers.file_url,
+        offset: req.headers.offset, fileSize: req.headers.file_size, bytes: Buffer.concat(chunks) };
       calls.push(call);
       const json = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
       const override = await reply(call);
@@ -62,6 +63,10 @@ export async function fakeFacebook({ multiple = true, reels = [], verifyMedia = 
           const media = await fetch(fileUrl);
           if (!media.ok || !(await media.arrayBuffer()).byteLength) return json(400, { error: { code: 100 } });
         }
+        return json(200, { success: true });
+      }
+      if (path.startsWith('/video-upload/') && call.auth === `OAuth ${pageToken}` && req.method === 'POST' && call.offset === '0' &&
+          Number(call.fileSize) === call.bytes.byteLength && call.bytes.byteLength > 0) {
         return json(200, { success: true });
       }
       if (call.auth === `Bearer ${pageToken}`) {
