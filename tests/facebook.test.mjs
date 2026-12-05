@@ -341,3 +341,21 @@ test('when Facebook cannot fetch file_url (robots.txt), the same upload session 
   assert.equal(uploads[1].bytes.toString(), 'fake voice video bytes');
   assert.equal(uploads[1].fileSize, String(Buffer.byteLength('fake voice video bytes')));
 });
+
+test('when Meta rejects the retired reach metric, sync retries without it and still saves views', async t => {
+  const reels = [{ id: '310', description: 'https://desklab.yan.io.vn/?utm_content=fb-02', created_time: '2026-12-05T02:00:00Z' }];
+  const reply = call => /^\/\d+\/video_insights$/.test(call.path) && call.query.metric?.split(',').includes('post_impressions_unique')
+    ? [400, { error: { code: 100, message: '(#100) The value must be a valid insights metric' } }] : null;
+  const { app, fake, connect, call } = await manager(t, { multiple: false, reels, reply });
+  assert.match(await connect(), /facebook=connected/);
+  const synced = await (await call('/api/sync/facebook', 'POST', {})).json();
+  assert.equal(synced.sync_status, 'ok');
+  const asks = fake.calls.filter(item => item.path === '/310/video_insights').map(item => item.query.metric.split(','));
+  assert.deepEqual(asks, [metrics, metrics.filter(name => name !== 'post_impressions_unique')]);
+  const db = new DatabaseSync(join(app.DATA_DIR, 'manager.db'));
+  try {
+    const post = db.prepare("SELECT id FROM posts WHERE external_id = '310'").get();
+    const [snapshot] = await (await call(`/api/posts/${post.id}/stats`)).json();
+    assert.equal(snapshot.views, 12300);
+  } finally { db.close(); }
+});

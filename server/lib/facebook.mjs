@@ -144,14 +144,25 @@ export function createFacebook({ store, env, publicBaseUrl, secret, session }) {
     }).then(result => redirect(res, `/?facebook=${result}#connections`));
   }
 
+  async function reelInsights(id, token) {
+    const ask = names => list(`${id}/video_insights`, token, { metric: names.join(','), period: 'lifetime' });
+    try { return await ask(metrics); }
+    catch (error) {
+      // Meta retired Page reach (post_impressions_unique) on 31 Oct 2026, and one retired metric fails the whole request.
+      if (error.code !== 100) throw error;
+      return ask(metrics.filter(name => name !== 'post_impressions_unique'));
+    }
+  }
+
   async function saveReel(context, reel, match) {
     const { row, token } = context;
     let insights, failure;
     try {
-      const data = await list(`${reel.id}/video_insights`, token, { metric: metrics.join(','), period: 'lifetime' });
-      insights = mapInsights(data, iso());
+      insights = mapInsights(await reelInsights(reel.id, token), iso());
     } catch (error) {
       if (error.code === 190) throw error;
+      // Meta's error fields only (GraphError.detail never holds the request or token).
+      console.error(`Facebook insights failed for Reel ${reel.id}: code=${error.code ?? ''} ${error.detail ?? ''}`);
       failure = error;
     }
     checkCurrent(row);
